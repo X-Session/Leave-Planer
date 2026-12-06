@@ -1,0 +1,2282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Bridge — Leave Planner &amp; Holiday Calculator</title>
+<meta name="description" content="Plan casual leave, maximize consecutive days off, and explore the best leave opportunities of the year.">
+<meta name="theme-color" content="#0B1120">
+
+<!-- ============================================================
+     FONTS — Sora (display), Inter (body/UI), JetBrains Mono (data)
+============================================================ -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+<style>
+/* ================================================================
+   DESIGN TOKENS
+   ================================================================ */
+:root{
+  /* ---- Core surfaces (dark, default) ---- */
+  --bg-0:#080D18;
+  --bg-1:#0B1120;
+  --bg-2:#111A2E;
+  --glass-bg:rgba(255,255,255,.055);
+  --glass-bg-strong:rgba(255,255,255,.09);
+  --glass-border:rgba(255,255,255,.11);
+  --glass-border-strong:rgba(255,255,255,.2);
+
+  /* ---- Brand / accent ---- */
+  --accent:#2DD4BF;         /* teal — primary brand, calm/rest */
+  --accent-soft:rgba(45,212,191,.16);
+  --accent-2:#7C9EFF;       /* indigo — secondary */
+
+  /* ---- Semantic day colors (spec-required) ---- */
+  --c-leave:#34D399;        /* green — CL */
+  --c-leave-soft:rgba(52,211,153,.16);
+  --c-holiday:#FB7185;      /* red */
+  --c-holiday-soft:rgba(251,113,133,.16);
+  --c-weekend:#FBBF24;      /* orange */
+  --c-weekend-soft:rgba(251,191,36,.15);
+  --c-today:#60A5FA;        /* blue */
+  --c-today-soft:rgba(96,165,250,.18);
+  --c-rh:#F472B6;           /* pink — Restricted Holiday picks */
+  --c-rh-soft:rgba(244,114,182,.17);
+
+  /* ---- Per-leave-type colors (each type reads distinctly, spec request) ---- */
+  --c-el:#818CF8;           /* indigo — Earned Leave */
+  --c-el-soft:rgba(129,140,248,.18);
+  --c-hpl:#C084FC;          /* purple — Half Pay Leave */
+  --c-hpl-soft:rgba(192,132,252,.18);
+  --c-rh:#22D3EE;           /* cyan — Restricted Holiday (kept distinct from weekend orange) */
+  --c-rh-soft:rgba(34,211,238,.18);
+  --c-oh:#2DD4BF;           /* teal — Optional Holiday */
+  --c-oh-soft:rgba(45,212,191,.16);
+
+  /* ---- Text ---- */
+  --text-hi:#F1F5F9;
+  --text-mid:#B9C4D6;
+  --text-lo:#7C8AA3;
+
+  /* ---- Type ---- */
+  --f-display:'Sora',sans-serif;
+  --f-body:'Inter',sans-serif;
+  --f-mono:'JetBrains Mono',monospace;
+
+  /* ---- Shape / motion ---- */
+  --r-sm:10px;
+  --r-md:16px;
+  --r-lg:22px;
+  --r-pill:999px;
+  --ease:cubic-bezier(.22,1,.36,1);
+  --shadow-soft:0 10px 40px -12px rgba(0,0,0,.55);
+  --blur:blur(18px);
+}
+
+[data-theme="light"]{
+  --bg-0:#EEF1F7;
+  --bg-1:#F5F7FB;
+  --bg-2:#FFFFFF;
+  --glass-bg:rgba(255,255,255,.6);
+  --glass-bg-strong:rgba(255,255,255,.85);
+  --glass-border:rgba(15,23,42,.08);
+  --glass-border-strong:rgba(15,23,42,.16);
+  --text-hi:#131B2E;
+  --text-mid:#4B5876;
+  --text-lo:#8592AC;
+  --shadow-soft:0 10px 34px -14px rgba(30,41,59,.25);
+}
+
+*,*::before,*::after{box-sizing:border-box; margin:0; padding:0;}
+html{-webkit-tap-highlight-color:transparent;}
+body{
+  min-height:100vh;
+  font-family:var(--f-body);
+  color:var(--text-hi);
+  background:
+    radial-gradient(1100px 700px at 8% -8%, rgba(45,212,191,.14), transparent 55%),
+    radial-gradient(900px 600px at 105% 8%, rgba(124,158,255,.14), transparent 55%),
+    var(--bg-0);
+  background-attachment:fixed;
+  transition:background .4s var(--ease), color .3s var(--ease);
+  padding-bottom:78px;
+}
+@media (min-width:900px){ body{ padding-bottom:0; } }
+
+::selection{ background:var(--accent); color:#04171a; }
+
+button{ font-family:inherit; cursor:pointer; }
+input,select{ font-family:inherit; }
+a{ color:inherit; }
+
+.hidden{ display:none !important; }
+.scroll-lock{ overflow:hidden; }
+
+/* focus visibility for a11y */
+:focus-visible{ outline:2px solid var(--accent); outline-offset:2px; border-radius:6px; }
+
+/* ================================================================
+   GLASS PRIMITIVES
+   ================================================================ */
+.glass{
+  background:var(--glass-bg);
+  border:1px solid var(--glass-border);
+  backdrop-filter:var(--blur);
+  -webkit-backdrop-filter:var(--blur);
+  border-radius:var(--r-lg);
+  box-shadow:var(--shadow-soft);
+}
+.glass-tight{ border-radius:var(--r-md); }
+
+/* ================================================================
+   LAYOUT SHELL
+   ================================================================ */
+.app{
+  max-width:1320px;
+  margin:0 auto;
+  padding:18px 16px 40px;
+}
+@media (min-width:900px){ .app{ padding:26px 32px 56px; } }
+
+/* ---------------- Topbar ---------------- */
+.topbar{
+  display:flex; align-items:center; gap:14px;
+  padding:12px 16px;
+  margin-bottom:20px;
+  position:sticky; top:10px; z-index:40;
+}
+.brand{
+  display:flex; align-items:center; gap:10px;
+  font-family:var(--f-display); font-weight:700; font-size:1.05rem;
+  white-space:nowrap;
+}
+.brand .mark{
+  width:34px; height:34px; border-radius:10px;
+  background:linear-gradient(135deg,var(--accent),var(--accent-2));
+  display:flex; align-items:center; justify-content:center;
+  color:#04171a; font-weight:800; font-family:var(--f-display);
+  box-shadow:0 6px 18px -4px rgba(45,212,191,.55);
+}
+.brand small{ display:block; font-family:var(--f-body); font-weight:500; font-size:.66rem; color:var(--text-lo); letter-spacing:.03em; }
+
+.tabs{
+  display:none; gap:4px; margin-left:8px;
+}
+@media (min-width:900px){ .tabs{ display:flex; } }
+.tab-btn{
+  border:none; background:transparent; color:var(--text-mid);
+  padding:9px 15px; border-radius:var(--r-pill); font-weight:600; font-size:.86rem;
+  display:flex; align-items:center; gap:7px;
+  transition:background .25s var(--ease), color .25s var(--ease);
+}
+.tab-btn:hover{ color:var(--text-hi); background:var(--glass-bg); }
+.tab-btn.active{ color:#04171a; background:var(--accent); }
+
+.topbar-spacer{ flex:1; }
+
+.icon-btn{
+  width:40px; height:40px; border-radius:12px;
+  border:1px solid var(--glass-border);
+  background:var(--glass-bg);
+  color:var(--text-hi);
+  display:flex; align-items:center; justify-content:center;
+  transition:transform .2s var(--ease), background .2s var(--ease), border-color .2s;
+  flex-shrink:0;
+}
+.icon-btn:hover{ transform:translateY(-1px); border-color:var(--glass-border-strong); }
+.icon-btn:active{ transform:translateY(0) scale(.94); }
+.icon-btn svg{ width:18px; height:18px; }
+
+/* ================================================================
+   BUTTONS
+   ================================================================ */
+.btn{
+  display:inline-flex; align-items:center; justify-content:center; gap:8px;
+  border:none; border-radius:var(--r-pill);
+  padding:11px 20px; font-weight:600; font-size:.88rem;
+  transition:transform .18s var(--ease), box-shadow .18s var(--ease), opacity .18s;
+  white-space:nowrap;
+}
+.btn:active{ transform:scale(.96); }
+.btn-primary{
+  background:linear-gradient(135deg,var(--accent),#22b6a2);
+  color:#04171a;
+  box-shadow:0 8px 22px -8px rgba(45,212,191,.65);
+}
+.btn-primary:hover{ box-shadow:0 10px 26px -6px rgba(45,212,191,.8); }
+.btn-ghost{
+  background:var(--glass-bg); color:var(--text-hi); border:1px solid var(--glass-border);
+}
+.btn-ghost:hover{ border-color:var(--glass-border-strong); }
+.btn-sm{ padding:7px 14px; font-size:.78rem; }
+.btn-block{ width:100%; }
+.btn-danger{ background:rgba(251,113,133,.14); color:var(--c-holiday); border:1px solid rgba(251,113,133,.3); }
+
+/* ================================================================
+   DASHBOARD CARDS
+   ================================================================ */
+.dash-grid{
+  display:grid; grid-template-columns:repeat(2,1fr); gap:10px;
+  margin-bottom:18px;
+}
+@media (min-width:560px){ .dash-grid{ grid-template-columns:repeat(3,1fr); } }
+@media (min-width:900px){ .dash-grid{ grid-template-columns:repeat(5,1fr); gap:12px; } }
+
+.dash-card{
+  padding:16px 16px 14px;
+  position:relative; overflow:hidden;
+  animation:riseIn .5s var(--ease) both;
+}
+.dash-card::after{
+  content:''; position:absolute; inset:auto -30% -60% auto; width:120px; height:120px;
+  background:radial-gradient(circle, var(--card-glow,var(--accent-soft)), transparent 70%);
+  pointer-events:none;
+}
+.dash-card .dc-top{ display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; }
+.dash-card .dc-label{ font-size:.72rem; font-weight:600; letter-spacing:.04em; text-transform:uppercase; color:var(--text-lo); }
+.dash-card .dc-icon{ width:30px; height:30px; border-radius:9px; display:flex; align-items:center; justify-content:center; background:var(--card-glow,var(--accent-soft)); color:var(--card-color,var(--accent)); }
+.dash-card .dc-icon svg{ width:16px; height:16px; }
+.dash-card .dc-value{ font-family:var(--f-mono); font-weight:700; font-size:1.7rem; color:var(--text-hi); line-height:1; }
+.dash-card .dc-sub{ font-size:.74rem; color:var(--text-lo); margin-top:6px; }
+.dash-card .dc-bar{ height:5px; border-radius:99px; background:rgba(255,255,255,.08); margin-top:10px; overflow:hidden; }
+.dash-card .dc-bar i{ display:block; height:100%; border-radius:99px; background:var(--card-color,var(--accent)); transition:width .6s var(--ease); }
+
+/* ================================================================
+   MAIN GRID (calendar + result)
+   ================================================================ */
+.main-grid{
+  display:grid; grid-template-columns:1fr; gap:16px;
+}
+@media (min-width:1080px){
+  .main-grid{ grid-template-columns:minmax(0,1.35fr) minmax(0,1fr); align-items:start; }
+}
+/* Grid/flex items default to min-width:auto, which lets a wide child (like the
+   scrollable bridge timeline) force this panel — and the whole page — wider
+   than the viewport. Pinning min-width:0 lets overflow-x:auto do its job
+   internally instead of blowing out the layout. */
+.main-grid > *{ min-width:0; }
+
+/* ---------------- Calendar panel ---------------- */
+.cal-panel{ padding:18px; }
+.cal-head{
+  display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:14px; flex-wrap:wrap;
+}
+.cal-title{ display:flex; align-items:center; gap:10px; }
+.cal-title h2{ font-family:var(--f-display); font-size:1.25rem; font-weight:700; }
+.cal-nav{ display:flex; gap:6px; }
+.cal-legend{ display:flex; flex-wrap:wrap; gap:12px; margin:2px 0 16px; }
+.legend-item{ display:flex; align-items:center; gap:6px; font-size:.74rem; color:var(--text-mid); font-weight:500; }
+.legend-dot{ width:9px; height:9px; border-radius:50%; }
+
+.weekday-row{ display:grid; grid-template-columns:repeat(7,1fr); margin-bottom:6px; }
+.weekday-row span{ text-align:center; font-size:.68rem; font-weight:700; letter-spacing:.05em; color:var(--text-lo); text-transform:uppercase; }
+
+.cal-grid{ display:grid; grid-template-columns:repeat(7,1fr); gap:6px; }
+.day-cell{
+  position:relative;
+  aspect-ratio:1/1;
+  border-radius:12px;
+  border:1px solid transparent;
+  background:rgba(255,255,255,.025);
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  gap:2px;
+  color:var(--text-mid);
+  font-size:.86rem; font-weight:600;
+  transition:transform .16s var(--ease), background .18s var(--ease), border-color .18s;
+  animation:popIn .35s var(--ease) both;
+}
+.day-cell.empty{ background:transparent; pointer-events:none; }
+.day-cell:not(.empty):not(.is-selected):hover{ transform:translateY(-2px); border-color:var(--glass-border-strong); background:var(--glass-bg-strong); }
+.day-cell .dot{ width:4px; height:4px; border-radius:50%; background:currentColor; opacity:.85; }
+
+.day-cell.is-weekend{ color:var(--c-weekend); background:var(--c-weekend-soft); }
+.day-cell.is-holiday{ color:var(--c-holiday); background:var(--c-holiday-soft); }
+.day-cell.is-today{ box-shadow:0 0 0 2px var(--c-today) inset; color:var(--c-today); font-weight:800; }
+.day-cell.is-rh-pick{ color:var(--c-rh); background:var(--c-rh-soft); border:1.5px dashed rgba(244,114,182,.6); }
+.day-cell.is-rh-used{ color:var(--c-rh); background:var(--c-rh-soft); border:1.5px solid rgba(244,114,182,.55); opacity:.85; }
+.day-cell.is-rh-used::after{
+  content:'✓'; position:absolute; top:3px; right:5px; font-size:.5rem; font-weight:900; color:var(--c-rh);
+}
+.day-cell.is-rh-option{ border:1.5px dashed rgba(244,114,182,.35); }
+.day-cell.is-rh-option .num{ color:var(--c-rh); }
+.day-cell.is-selected{ background:var(--c-leave); color:#04170f; box-shadow:0 8px 20px -8px rgba(52,211,153,.7); transform:translateY(-2px); }
+.day-cell.in-range:not(.is-selected){ background:var(--seg-bg, var(--c-leave-soft)); color:var(--seg-color, var(--c-leave)); }
+.day-cell .num{ font-family:var(--f-mono); }
+.day-cell .tag{ position:absolute; top:3px; right:4px; font-size:.5rem; }
+
+/* ---------------- Result panel ---------------- */
+.result-panel{ padding:18px; display:flex; flex-direction:column; gap:16px; min-height:120px; min-width:0; }
+.result-empty{
+  display:flex; flex-direction:column; align-items:center; text-align:center; gap:10px;
+  padding:40px 14px; color:var(--text-lo);
+}
+.result-empty svg{ width:38px; height:38px; opacity:.5; }
+.result-empty b{ color:var(--text-mid); font-weight:600; font-size:.92rem; }
+.result-empty span{ font-size:.8rem; max-width:240px; }
+
+.result-header{ display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.result-header h3{ font-family:var(--f-display); font-size:1.05rem; }
+.result-header .rh-date{ font-family:var(--f-mono); font-size:.76rem; color:var(--text-lo); }
+
+.leave-type-select{ display:flex; gap:6px; flex-wrap:wrap; }
+.chip-toggle{
+  border:1px solid var(--glass-border); background:var(--glass-bg); color:var(--text-mid);
+  padding:6px 12px; border-radius:var(--r-pill); font-size:.74rem; font-weight:700; letter-spacing:.02em;
+  transition:all .18s var(--ease);
+}
+.chip-toggle.active{ background:var(--accent); color:#04171a; border-color:transparent; }
+
+/* ---- Mixed-leave builder ---- */
+.mix-builder{ display:flex; flex-direction:column; gap:10px; }
+.mix-rows{ display:flex; flex-direction:column; gap:9px; }
+.mix-row{
+  display:flex; flex-direction:column; gap:6px;
+  padding:9px 10px 7px; border-radius:10px;
+  background:rgba(255,255,255,.035); border:1px solid var(--glass-border);
+  transition:opacity .2s var(--ease);
+}
+.mix-row.disabled{ opacity:.38; }
+.mix-row-top{ display:flex; align-items:center; gap:10px; }
+.mr-dot{ width:9px; height:9px; border-radius:50%; flex-shrink:0; }
+.mr-label{ flex:1; font-size:.82rem; font-weight:700; display:flex; flex-direction:column; line-height:1.3; }
+.mr-label small{ font-size:.66rem; font-weight:500; color:var(--text-lo); }
+.mix-row input[type=number]{
+  width:56px; text-align:center; padding:7px 4px; border-radius:8px;
+  border:1px solid var(--glass-border); background:rgba(255,255,255,.05); color:var(--text-hi);
+  font-family:var(--f-mono); font-weight:700;
+}
+.mr-max{ font-size:.68rem; color:var(--text-lo); font-family:var(--f-mono); flex-shrink:0; }
+
+/* Slider — native range input, themed per leave type via inline accent-color */
+.mr-slider{
+  -webkit-appearance:none; appearance:none;
+  width:100%; height:4px; border-radius:99px;
+  background:rgba(255,255,255,.12); outline:none; margin:2px 0 1px;
+  cursor:pointer;
+}
+.mr-slider::-webkit-slider-thumb{
+  -webkit-appearance:none; appearance:none;
+  width:17px; height:17px; border-radius:50%;
+  background:currentColor; border:2px solid var(--bg-1);
+  box-shadow:0 2px 6px rgba(0,0,0,.4);
+  transition:transform .15s var(--ease);
+}
+.mr-slider:active::-webkit-slider-thumb{ transform:scale(1.15); }
+.mr-slider::-moz-range-thumb{
+  width:15px; height:15px; border-radius:50%;
+  background:currentColor; border:2px solid var(--bg-1);
+  box-shadow:0 2px 6px rgba(0,0,0,.4); cursor:pointer;
+}
+.mr-slider:disabled{ cursor:not-allowed; }
+
+.rh-placement{ padding:10px 12px; border-radius:10px; background:var(--accent-soft); border:1px solid rgba(45,212,191,.25); }
+.rh-placement label{ display:block; font-size:.68rem; font-weight:700; color:var(--text-mid); margin-bottom:8px; line-height:1.4; }
+.placement-toggle{ display:flex; gap:6px; }
+.place-btn{
+  flex:1; border:1px solid var(--glass-border); background:var(--glass-bg); color:var(--text-mid);
+  padding:8px 10px; border-radius:9px; font-size:.74rem; font-weight:700;
+}
+.place-btn.active{ background:var(--accent); color:#04171a; border-color:transparent; }
+
+.mix-hint{ font-size:.72rem; color:var(--text-lo); line-height:1.5; }
+
+#rhToggleBlock{ display:flex; flex-direction:column; gap:6px; }
+.rh-toggle{
+  display:flex; align-items:center; gap:9px;
+  padding:10px 12px; border-radius:10px;
+  background:var(--c-rh-soft); border:1px solid rgba(244,114,182,.35);
+  font-size:.8rem; color:var(--text-mid); line-height:1.35; cursor:pointer;
+}
+.rh-toggle.disabled{ opacity:.6; cursor:not-allowed; }
+.rh-toggle-used{ cursor:default; opacity:.85; }
+.rh-used-check{ width:17px; height:17px; border-radius:5px; background:var(--c-rh); color:#2b0f1e; font-size:.68rem; font-weight:900; display:flex; align-items:center; justify-content:center; flex-shrink:0; }
+.rh-toggle small{ color:var(--text-lo); font-weight:500; }
+.rh-toggle input{ accent-color:var(--c-rh); width:17px; height:17px; flex-shrink:0; }
+.rh-toggle b{ color:var(--c-rh); }
+.mix-used-row{ display:flex; flex-wrap:wrap; align-items:center; gap:6px; justify-content:space-between; }
+.reset-link{
+  background:none; border:none; color:var(--text-lo); font-size:.72rem; font-weight:600;
+  text-decoration:underline; text-underline-offset:2px; padding:4px 2px; margin-left:auto;
+}
+.reset-link:hover{ color:var(--text-mid); }
+
+.stat-grid{ display:grid; grid-template-columns:repeat(2,1fr); gap:8px; }
+.stat-box{
+  background:rgba(255,255,255,.035); border:1px solid var(--glass-border);
+  border-radius:var(--r-sm); padding:10px 12px;
+}
+.stat-box .sb-label{ font-size:.66rem; text-transform:uppercase; letter-spacing:.04em; color:var(--text-lo); font-weight:700; margin-bottom:4px; }
+.stat-box .sb-value{ font-family:var(--f-mono); font-weight:700; font-size:1.15rem; }
+.stat-box.accent-green .sb-value{ color:var(--c-leave); }
+.stat-box.accent-red .sb-value{ color:var(--c-holiday); }
+.stat-box.accent-orange .sb-value{ color:var(--c-weekend); }
+.stat-box.accent-blue .sb-value{ color:var(--c-today); }
+.stat-box.accent-teal .sb-value{ color:var(--accent); }
+
+/* ---- Signature element: the Leave Bridge timeline ---- */
+.bridge-wrap{ padding-top:4px; min-width:0; }
+.bridge-label{ font-size:.72rem; font-weight:700; text-transform:uppercase; letter-spacing:.05em; color:var(--text-lo); margin-bottom:10px; }
+.bridge{
+  display:flex; overflow-x:auto; gap:0; padding-bottom:14px; scrollbar-width:thin;
+  min-width:0; max-width:100%;
+}
+.bridge::-webkit-scrollbar{ height:5px; }
+.bridge::-webkit-scrollbar-thumb{ background:var(--glass-border-strong); border-radius:99px; }
+.plank{
+  flex:0 0 auto; width:40px; display:flex; flex-direction:column; align-items:center; gap:6px;
+  position:relative; padding-top:6px;
+}
+.plank::before{
+  content:''; position:absolute; top:26px; left:-2px; right:-2px; height:4px;
+  background:var(--rope-color,var(--glass-border-strong));
+}
+.plank:first-child::before{ left:50%; }
+.plank:last-child::before{ right:50%; }
+.plank .peg{
+  width:26px; height:26px; border-radius:8px; z-index:1;
+  display:flex; align-items:center; justify-content:center;
+  font-family:var(--f-mono); font-size:.65rem; font-weight:700;
+  color:#04171a;
+  box-shadow:0 4px 10px -3px rgba(0,0,0,.4);
+  transition:transform .2s var(--ease);
+}
+.plank:hover .peg{ transform:scale(1.15); }
+.plank .plabel{ font-size:.58rem; color:var(--text-lo); font-weight:600; text-transform:uppercase; }
+.plank.t-leave .peg{ background:var(--c-leave); }
+.plank.t-holiday .peg{ background:var(--c-holiday); }
+.plank.t-weekend .peg{ background:var(--c-weekend); }
+.plank.t-return .peg{ background:var(--glass-bg-strong); color:var(--text-hi); border:1.5px dashed var(--glass-border-strong); }
+
+/* ================================================================
+   SECTION HEADERS / GENERIC PANELS
+   ================================================================ */
+.section-block{ margin-top:24px; }
+.section-title{ display:flex; align-items:center; justify-content:space-between; margin-bottom:14px; gap:10px; flex-wrap:wrap; }
+.section-title h2{ font-family:var(--f-display); font-size:1.2rem; font-weight:700; }
+.section-title p{ font-size:.82rem; color:var(--text-lo); margin-top:2px; }
+
+/* ---------------- Yearly overview ---------------- */
+.year-grid{ display:grid; grid-template-columns:repeat(2,1fr); gap:12px; }
+@media (min-width:720px){ .year-grid{ grid-template-columns:repeat(3,1fr); } }
+@media (min-width:1080px){ .year-grid{ grid-template-columns:repeat(4,1fr); } }
+.mini-month{ padding:12px; }
+.mini-month h4{ font-family:var(--f-display); font-size:.86rem; margin-bottom:8px; display:flex; justify-content:space-between; align-items:center; }
+.mini-month h4 span{ font-family:var(--f-mono); font-size:.68rem; color:var(--text-lo); font-weight:600; }
+.mini-grid{ display:grid; grid-template-columns:repeat(7,1fr); gap:2px; }
+.mini-cell{ aspect-ratio:1/1; border-radius:4px; font-size:.56rem; display:flex; align-items:center; justify-content:center; color:var(--text-lo); font-family:var(--f-mono); }
+.mini-cell.mc-weekend{ background:var(--c-weekend-soft); color:var(--c-weekend); }
+.mini-cell.mc-holiday{ background:var(--c-holiday-soft); color:var(--c-holiday); font-weight:700; }
+.mini-cell.mc-rh{ background:var(--c-rh-soft); color:var(--c-rh); border:1px dashed rgba(244,114,182,.6); font-weight:700; }
+.mini-cell.mc-rh-used{ background:var(--c-rh-soft); color:var(--c-rh); border:1px solid rgba(244,114,182,.5); font-weight:700; opacity:.8; }
+.mini-cell.mc-rh-option{ border:1px dashed rgba(244,114,182,.35); color:var(--c-rh); }
+.mini-cell.mc-today{ box-shadow:0 0 0 1.5px var(--c-today) inset; color:var(--c-today); }
+
+/* ---------------- Opportunities ---------------- */
+.opp-grid{ display:grid; grid-template-columns:1fr; gap:12px; }
+@media (min-width:720px){ .opp-grid{ grid-template-columns:repeat(2,1fr); } }
+@media (min-width:1200px){ .opp-grid{ grid-template-columns:repeat(3,1fr); } }
+.opp-card{ padding:16px; display:flex; flex-direction:column; gap:10px; animation:riseIn .45s var(--ease) both; }
+.opp-rank{ font-family:var(--f-mono); font-size:.68rem; color:var(--accent); font-weight:700; letter-spacing:.04em; }
+.opp-headline{ font-family:var(--f-display); font-weight:700; font-size:1.02rem; line-height:1.3; }
+.opp-headline b{ color:var(--accent); }
+.opp-dates{ font-size:.76rem; color:var(--text-lo); font-family:var(--f-mono); }
+.opp-meta{ display:flex; gap:8px; flex-wrap:wrap; margin-top:2px; }
+.opp-pill{ font-size:.68rem; font-weight:700; padding:4px 9px; border-radius:99px; }
+.opp-pill.p-green{ background:var(--c-leave-soft); color:var(--c-leave); }
+.opp-pill.p-eff{ background:var(--accent-soft); color:var(--accent); }
+
+/* ---------------- Settings ---------------- */
+.settings-grid{ display:grid; grid-template-columns:1fr; gap:16px; }
+@media (min-width:900px){ .settings-grid{ grid-template-columns:1fr 1fr; } }
+.settings-card{ padding:18px; }
+.settings-card h3{ font-family:var(--f-display); font-size:1rem; margin-bottom:4px; }
+.settings-card .sc-desc{ font-size:.78rem; color:var(--text-lo); margin-bottom:14px; }
+
+.field{ margin-bottom:14px; }
+.field label{ display:block; font-size:.74rem; font-weight:700; text-transform:uppercase; letter-spacing:.03em; color:var(--text-lo); margin-bottom:6px; }
+.field input[type=text], .field input[type=number], .field input[type=date], .field select{
+  width:100%; padding:10px 12px; border-radius:10px;
+  border:1px solid var(--glass-border); background:rgba(255,255,255,.04); color:var(--text-hi); font-size:.88rem;
+}
+.field input:focus, .field select:focus{ border-color:var(--accent); }
+.row-2{ display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+
+.balance-row{ display:flex; align-items:center; gap:10px; margin-bottom:10px; }
+.balance-row .br-badge{ width:34px; height:34px; border-radius:9px; display:flex; align-items:center; justify-content:center; font-family:var(--f-mono); font-weight:700; font-size:.72rem; flex-shrink:0; }
+.balance-row .br-name{ flex:1; font-size:.86rem; font-weight:600; }
+.balance-row input{ width:70px; text-align:center; padding:8px; border-radius:8px; border:1px solid var(--glass-border); background:rgba(255,255,255,.04); color:var(--text-hi); font-family:var(--f-mono); font-weight:700; }
+
+.pattern-options{ display:flex; flex-direction:column; gap:8px; }
+.pattern-opt{ display:flex; align-items:center; gap:10px; padding:10px 12px; border-radius:10px; border:1px solid var(--glass-border); background:rgba(255,255,255,.03); cursor:pointer; transition:border-color .2s; }
+.pattern-opt.active{ border-color:var(--accent); background:var(--accent-soft); }
+.pattern-opt input{ accent-color:var(--accent); }
+.pattern-opt span{ font-size:.85rem; font-weight:600; }
+
+.day-toggle-row{ display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+.day-toggle{ padding:7px 11px; border-radius:8px; border:1px solid var(--glass-border); background:rgba(255,255,255,.03); font-size:.72rem; font-weight:700; color:var(--text-mid); }
+.day-toggle.active{ background:var(--c-weekend); border-color:transparent; color:#2b1900; }
+
+.holiday-list{ max-height:260px; overflow-y:auto; display:flex; flex-direction:column; gap:6px; padding-right:4px; }
+.holiday-row{ display:flex; align-items:center; gap:10px; padding:9px 10px; border-radius:9px; background:rgba(255,255,255,.03); border:1px solid var(--glass-border); }
+.holiday-row .hr-date{ font-family:var(--f-mono); font-size:.72rem; color:var(--c-holiday); font-weight:700; width:64px; flex-shrink:0; }
+.holiday-row .hr-name{ flex:1; font-size:.82rem; font-weight:500; }
+.holiday-row .hr-del{ width:26px; height:26px; border-radius:7px; border:none; background:rgba(251,113,133,.14); color:var(--c-holiday); display:flex; align-items:center; justify-content:center; flex-shrink:0; }
+.holiday-row .hr-del svg{ width:13px; height:13px; }
+
+/* ---- CL category quick-set ---- */
+.cl-preset-block{ margin-top:14px; padding-top:14px; border-top:1px solid var(--glass-border); }
+.cl-preset-row{ display:flex; flex-wrap:wrap; gap:6px; }
+.cl-preset-btn{
+  border:1px solid var(--glass-border); background:rgba(255,255,255,.03); color:var(--text-mid);
+  padding:7px 11px; border-radius:9px; font-size:.72rem; font-weight:700;
+}
+.cl-preset-btn:hover{ border-color:var(--c-leave); color:var(--c-leave); }
+.cl-preset-btn.active{ background:var(--c-leave-soft); color:var(--c-leave); border-color:transparent; }
+
+/* ---- Restricted Holiday picker ---- */
+.rh-picker-summary{ display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px; min-height:26px; }
+.rh-chosen-chip{ display:inline-flex; align-items:center; gap:6px; background:var(--c-rh-soft,rgba(244,114,182,.17)); color:#F472B6; padding:5px 10px; border-radius:99px; font-size:.72rem; font-weight:700; }
+.rh-chosen-chip button{ background:none; border:none; color:inherit; display:flex; opacity:.75; }
+.rh-chosen-chip-used{ opacity:.8; border:1px solid rgba(244,114,182,.5); }
+.rh-picker-list{ max-height:280px; overflow-y:auto; display:flex; flex-direction:column; gap:5px; padding-right:4px; }
+.rh-opt{ display:flex; align-items:center; gap:10px; padding:8px 10px; border-radius:9px; background:rgba(255,255,255,.03); border:1px solid var(--glass-border); font-size:.8rem; }
+.rh-opt.chosen{ border-color:#F472B6; background:rgba(244,114,182,.1); }
+.rh-opt.used{ border-color:rgba(244,114,182,.5); background:rgba(244,114,182,.06); }
+.rh-opt.disabled{ opacity:.5; }
+.rh-opt.used .rh-opt-name{ color:var(--c-rh); font-weight:700; }
+.rh-opt .rh-opt-date{ font-family:var(--f-mono); font-size:.68rem; color:var(--text-lo); width:52px; flex-shrink:0; }
+.rh-opt .rh-opt-name{ flex:1; }
+.rh-opt input{ accent-color:#F472B6; width:16px; height:16px; flex-shrink:0; }
+
+/* ================================================================
+   MODALS
+   ================================================================ */
+.modal-overlay{
+  position:fixed; inset:0; background:rgba(4,8,16,.6); backdrop-filter:blur(4px);
+  display:flex; align-items:flex-end; justify-content:center; z-index:100;
+  opacity:0; pointer-events:none; transition:opacity .25s var(--ease);
+}
+@media (min-width:640px){ .modal-overlay{ align-items:center; } }
+.modal-overlay.show{ opacity:1; pointer-events:auto; }
+.modal{
+  width:100%; max-width:440px; padding:22px;
+  border-radius:24px 24px 0 0;
+  transform:translateY(30px); transition:transform .3s var(--ease);
+  max-height:88vh; overflow-y:auto;
+}
+@media (min-width:640px){ .modal{ border-radius:var(--r-lg); margin:20px; } }
+.modal-overlay.show .modal{ transform:translateY(0); }
+.modal-head{ display:flex; align-items:center; justify-content:space-between; margin-bottom:16px; }
+.modal-head h3{ font-family:var(--f-display); font-size:1.1rem; }
+
+.search-results{ display:flex; flex-direction:column; gap:6px; margin-top:10px; max-height:280px; overflow-y:auto; }
+.search-result-item{ display:flex; align-items:center; justify-content:space-between; padding:10px 12px; border-radius:10px; background:rgba(255,255,255,.03); border:1px solid var(--glass-border); font-size:.84rem; }
+.search-result-item b{ font-family:var(--f-mono); }
+
+/* ================================================================
+   MOBILE BOTTOM NAV
+   ================================================================ */
+.mobile-nav{
+  position:fixed; left:0; right:0; bottom:0; z-index:50;
+  display:flex; justify-content:space-around;
+  padding:8px 6px calc(8px + env(safe-area-inset-bottom));
+  border-top:1px solid var(--glass-border);
+  background:var(--glass-bg-strong);
+  backdrop-filter:var(--blur); -webkit-backdrop-filter:var(--blur);
+}
+@media (min-width:900px){ .mobile-nav{ display:none; } }
+.mnav-btn{ background:none; border:none; display:flex; flex-direction:column; align-items:center; gap:3px; color:var(--text-lo); padding:4px 10px; border-radius:10px; font-size:.62rem; font-weight:700; }
+.mnav-btn svg{ width:19px; height:19px; }
+.mnav-btn.active{ color:var(--accent); }
+
+/* ================================================================
+   ANIMATIONS
+   ================================================================ */
+@keyframes riseIn{ from{ opacity:0; transform:translateY(10px);} to{ opacity:1; transform:translateY(0);} }
+@keyframes popIn{ from{ opacity:0; transform:scale(.85);} to{ opacity:1; transform:scale(1);} }
+@keyframes fadeIn{ from{ opacity:0;} to{ opacity:1;} }
+.fade-swap{ animation:fadeIn .35s var(--ease) both; }
+
+@media (prefers-reduced-motion: reduce){
+  *{ animation-duration:.001s !important; transition-duration:.001s !important; }
+}
+
+/* ================================================================
+   MOBILE REFINEMENTS (<=480px phones, and a mid tier <=700px)
+   ================================================================ */
+@media (max-width:700px){
+  .app{ padding:12px 10px 14px; }
+  .topbar{ padding:10px 12px; top:8px; gap:8px; }
+  .brand{ font-size:.95rem; gap:8px; }
+  .brand .mark{ width:30px; height:30px; font-size:.85rem; }
+  .icon-btn{ width:37px; height:37px; }
+  .cal-panel, .result-panel, .settings-card, .mini-month{ padding:14px; }
+  .cal-title h2{ font-size:1.08rem; }
+  .cal-head{ gap:8px; }
+  .cal-legend{ gap:9px 12px; margin-bottom:12px; }
+  .legend-item{ font-size:.68rem; }
+  .weekday-row span{ font-size:.6rem; }
+  .day-cell{ border-radius:9px; font-size:.78rem; }
+  .day-cell .num{ font-size:.8rem; }
+  .stat-grid{ gap:7px; }
+  .stat-box{ padding:9px 10px; }
+  .stat-box .sb-value{ font-size:1.02rem; }
+  .plank{ width:34px; }
+  .plank .peg{ width:23px; height:23px; font-size:.6rem; }
+  .row-2{ grid-template-columns:1fr; }
+  .dash-card{ padding:13px 13px 11px; }
+  .dash-card .dc-value{ font-size:1.35rem; }
+  .settings-grid{ gap:12px; }
+  .modal{ padding:18px; max-height:85vh; }
+}
+
+@media (max-width:400px){
+  .brand small{ display:none; }
+  .dash-grid{ grid-template-columns:repeat(2,1fr); gap:8px; }
+}
+
+/* Buttons: never force nowrap once space is tight — let long labels wrap
+   instead of causing horizontal overflow/scroll on narrow phones. */
+@media (max-width:520px){
+  .btn{ white-space:normal; text-align:center; line-height:1.25; }
+  .result-header{ flex-direction:column; align-items:flex-start; gap:4px; }
+  .leave-type-select{ overflow-x:auto; flex-wrap:nowrap; padding-bottom:4px; }
+  .chip-toggle{ flex:0 0 auto; }
+}
+
+/* Larger comfortable tap targets across all touch-capable widths */
+@media (pointer:coarse){
+  .day-cell{ min-height:40px; }
+  .icon-btn{ min-width:40px; min-height:40px; }
+  .chip-toggle, .day-toggle{ min-height:34px; }
+  .hr-del{ min-width:30px; min-height:30px; }
+}
+
+/* Toast */
+.toast{
+  position:fixed; left:50%; bottom:24px; transform:translate(-50%,20px);
+  padding:12px 18px; border-radius:var(--r-pill); font-size:.82rem; font-weight:600;
+  opacity:0; pointer-events:none; transition:all .3s var(--ease); z-index:200;
+  display:flex; align-items:center; gap:8px;
+}
+@media (min-width:900px){ .toast{ bottom:28px; } }
+.toast.show{ opacity:1; transform:translate(-50%,0); }
+</style>
+</head>
+<body data-theme="dark">
+
+<div class="app">
+
+  <!-- =========================================================
+       TOPBAR
+  ========================================================== -->
+  <header class="topbar glass">
+    <div class="brand">
+      <div class="mark">B</div>
+      <div>
+        Bridge
+        <small>Leave Planner</small>
+      </div>
+    </div>
+
+    <nav class="tabs" id="tabsNav">
+      <button class="tab-btn active" data-view="calendar">📅 Planner</button>
+      <button class="tab-btn" data-view="yearly">🗓 Yearly</button>
+      <button class="tab-btn" data-view="opportunities">✨ Opportunities</button>
+      <button class="tab-btn" data-view="settings">⚙️ Settings</button>
+    </nav>
+
+    <div class="topbar-spacer"></div>
+
+    <button class="icon-btn" id="btnSearch" title="Search a date" aria-label="Search a date">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+    </button>
+    <button class="icon-btn" id="btnTheme" title="Toggle theme" aria-label="Toggle light and dark theme">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" id="themeIcon"><path d="M12 3a9 9 0 109 9 7 7 0 01-9-9z"/></svg>
+    </button>
+  </header>
+
+  <!-- =========================================================
+       DASHBOARD CARDS
+  ========================================================== -->
+  <section class="dash-grid" id="dashCards" aria-label="Leave balance overview"></section>
+
+  <!-- =========================================================
+       VIEW: CALENDAR / PLANNER
+  ========================================================== -->
+  <section id="view-calendar" class="fade-swap">
+    <div class="main-grid">
+
+      <!-- Calendar -->
+      <div class="cal-panel glass">
+        <div class="cal-head">
+          <div class="cal-title">
+            <button class="icon-btn" id="prevMonth" aria-label="Previous month">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
+            </button>
+            <h2 id="calTitle">Month Year</h2>
+            <button class="icon-btn" id="nextMonth" aria-label="Next month">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18l6-6-6-6"/></svg>
+            </button>
+          </div>
+          <button class="btn btn-ghost btn-sm" id="btnToday">Today</button>
+        </div>
+
+        <div class="cal-legend">
+          <div class="legend-item"><span class="legend-dot" style="background:var(--c-leave)"></span>Leave</div>
+          <div class="legend-item"><span class="legend-dot" style="background:var(--c-holiday)"></span>Public Holiday</div>
+          <div class="legend-item"><span class="legend-dot" style="background:var(--c-weekend)"></span>Weekend</div>
+          <div class="legend-item"><span class="legend-dot" style="background:var(--c-today)"></span>Today</div>
+          <div class="legend-item"><span class="legend-dot" style="background:var(--c-rh); box-shadow:0 0 0 2px rgba(244,114,182,.35);"></span>Your RH pick</div>
+        </div>
+
+        <div class="weekday-row" id="weekdayRow"></div>
+        <div class="cal-grid" id="calGrid"></div>
+      </div>
+
+      <!-- Result -->
+      <div class="result-panel glass" id="resultPanel">
+        <div class="result-empty" id="resultEmpty">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M8 7V3m8 4V3M4 11h16M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+          <b>Pick a date to plan a break</b>
+          <span>Tap any day on the calendar — Bridge will work out the longest stretch of time off it can build from your leave balance.</span>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- =========================================================
+       VIEW: YEARLY OVERVIEW
+  ========================================================== -->
+  <section id="view-yearly" class="hidden section-block fade-swap">
+    <div class="section-title">
+      <div>
+        <h2>Yearly holiday overview</h2>
+        <p id="yearlySub">Every public holiday and weekend at a glance</p>
+      </div>
+      <div class="cal-nav">
+        <button class="icon-btn" id="yearPrev" aria-label="Previous year"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg></button>
+        <button class="icon-btn" id="yearNext" aria-label="Next year"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18l6-6-6-6"/></svg></button>
+      </div>
+    </div>
+    <div class="year-grid" id="yearGrid"></div>
+  </section>
+
+  <!-- =========================================================
+       VIEW: OPPORTUNITIES
+  ========================================================== -->
+  <section id="view-opportunities" class="hidden section-block fade-swap">
+    <div class="section-title">
+      <div>
+        <h2>Best leave opportunities</h2>
+        <p>Where a little CL turns into a lot of time off, ranked by efficiency</p>
+      </div>
+      <button class="btn btn-primary btn-sm" id="btnRecalcOpp">Recalculate</button>
+    </div>
+    <div class="opp-grid" id="oppGrid"></div>
+  </section>
+
+  <!-- =========================================================
+       VIEW: SETTINGS
+  ========================================================== -->
+  <section id="view-settings" class="hidden section-block fade-swap">
+    <div class="section-title">
+      <div>
+        <h2>Settings</h2>
+        <p>Leave balances, weekend pattern and your holiday calendar</p>
+      </div>
+    </div>
+
+    <div class="settings-grid">
+
+      <div class="settings-card glass">
+        <h3>Leave balances</h3>
+        <div class="sc-desc">Edit how many days you have in each leave type.</div>
+        <div id="balanceList"></div>
+        <div class="cl-preset-block">
+          <div class="sc-desc" style="margin-bottom:8px;">CL entitlement per CCS (Leave) Rules, 1972 — set by category:</div>
+          <div class="cl-preset-row">
+            <button type="button" class="cl-preset-btn" data-cl="8">Civilian · 8</button>
+            <button type="button" class="cl-preset-btn" data-cl="10">Industrial · 10</button>
+            <button type="button" class="cl-preset-btn" data-cl="20">Defence Officer · 20</button>
+            <button type="button" class="cl-preset-btn" data-cl="30">Defence PBOR · 30</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="settings-card glass">
+        <h3>Weekend pattern</h3>
+        <div class="sc-desc">Choose which days of the week don't count against your leave.</div>
+        <div class="pattern-options" id="patternOptions"></div>
+        <div id="customDayWrap" class="hidden">
+          <div class="day-toggle-row" id="customDayRow"></div>
+        </div>
+      </div>
+
+      <div class="settings-card glass">
+        <h3>Holiday calendar</h3>
+        <div class="sc-desc">Load a preset calendar or manage holidays manually.</div>
+        <div class="field">
+          <label for="countrySelect">Preset calendar</label>
+          <select id="countrySelect">
+            <option value="none">None / custom only</option>
+            <option value="IN">Government of India (Central Secretariat / MoD) — 2026</option>
+            <option value="US">United States — Federal holidays</option>
+            <option value="UK">United Kingdom — Bank holidays</option>
+          </select>
+        </div>
+        <button class="btn btn-ghost btn-block" id="btnLoadPreset">Load preset for current view year</button>
+        <div class="mix-hint" style="margin-top:10px;">Sourced from DoP&amp;T O.M. dated 03.07.2025 (Annexure-I), used by MoD's Secretariat and non-operational offices. Operational Defence establishments (cantonments, ordnance factories, formations) notify their own local list of up to 16 holidays — check your unit orders if that applies to you.</div>
+      </div>
+
+      <div class="settings-card glass">
+        <h3>Restricted Holidays (RH)</h3>
+        <div class="sc-desc">Pick your RH days from the official Annexure-II list — any 2 for 2026. Once picked, they're applied automatically in the planner whenever they fall in range — no need to allocate them manually.</div>
+        <div class="rh-picker-summary" id="rhPickerSummary"></div>
+        <div class="rh-picker-list" id="rhPickerList"></div>
+      </div>
+
+      <div class="settings-card glass">
+        <h3>Manage holidays</h3>
+        <div class="sc-desc">Add a custom holiday or remove one from your calendar.</div>
+        <div class="row-2">
+          <div class="field">
+            <label for="newHolidayDate">Date</label>
+            <input type="date" id="newHolidayDate">
+          </div>
+          <div class="field">
+            <label for="newHolidayName">Name</label>
+            <input type="text" id="newHolidayName" placeholder="e.g. Founder's Day">
+          </div>
+        </div>
+        <button class="btn btn-primary btn-block" id="btnAddHoliday" style="margin-bottom:14px;">Add holiday</button>
+        <div class="holiday-list" id="holidayList"></div>
+      </div>
+
+    </div>
+  </section>
+
+</div>
+
+<!-- =========================================================
+     SEARCH MODAL
+========================================================== -->
+<div class="modal-overlay" id="searchModal">
+  <div class="modal glass">
+    <div class="modal-head">
+      <h3>Search a date</h3>
+      <button class="icon-btn" data-close-modal="searchModal" aria-label="Close">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div class="field">
+      <label for="searchDateInput">Jump to date</label>
+      <input type="date" id="searchDateInput">
+    </div>
+    <button class="btn btn-primary btn-block" id="btnGoToDate">Go &amp; plan from this date</button>
+    <div class="field" style="margin-top:16px;">
+      <label for="searchHolidayInput">Or search a holiday by name</label>
+      <input type="text" id="searchHolidayInput" placeholder="e.g. Independence Day">
+    </div>
+    <div class="search-results" id="searchResults"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ================================================================
+   BRIDGE — LEAVE PLANNER & HOLIDAY CALCULATOR
+   All state lives in memory for this session (no localStorage —
+   see note at bottom about persistence when self-hosted).
+   ================================================================ */
+(function(){
+"use strict";
+
+/* ----------------------------------------------------------------
+   0. UTILITIES
+---------------------------------------------------------------- */
+const MS_DAY = 86400000;
+const MONTH_NAMES = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+const WEEKDAY_SHORT = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+
+function toKey(d){ // YYYY-MM-DD, timezone-safe (local)
+  return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+}
+function fromKey(k){
+  const [y,m,d] = k.split("-").map(Number);
+  return new Date(y, m-1, d);
+}
+function addDays(d,n){ const r = new Date(d); r.setDate(r.getDate()+n); return r; }
+function sameDay(a,b){ return a.getFullYear()===b.getFullYear() && a.getMonth()===b.getMonth() && a.getDate()===b.getDate(); }
+function fmtLong(d){ return d.toLocaleDateString(undefined,{weekday:"short",year:"numeric",month:"short",day:"numeric"}); }
+function fmtShort(d){ return d.toLocaleDateString(undefined,{month:"short",day:"numeric"}); }
+function clamp(n,min,max){ return Math.max(min,Math.min(max,n)); }
+
+function toast(msg){
+  const t = document.getElementById("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(toast._h);
+  toast._h = setTimeout(()=>t.classList.remove("show"), 2200);
+}
+
+/* ----------------------------------------------------------------
+   1. STATE
+---------------------------------------------------------------- */
+const today = new Date(); today.setHours(0,0,0,0);
+
+const state = {
+  theme: "dark",
+  view: "calendar",
+  calMonth: today.getMonth(),
+  calYear: today.getFullYear(),
+  yearlyYear: today.getFullYear(),
+  selectedDate: null,          // Date object
+  weekendPattern: "sun-only",   // 'sun-only' | 'sat-sun' | 'custom'
+  customWeekendDays: [0,6],    // 0=Sun..6=Sat, used when pattern==='custom'
+  balances: {
+    CL: { label:"Casual Leave",      value:15, max:15, holidayIsFree:true  },
+    RH: { label:"Restricted Holiday", value:2,  max:2,  holidayIsFree:true  },
+    OH: { label:"Optional Holiday",  value:3,  max:3,  holidayIsFree:true  },
+    EL: { label:"Earned Leave",      value:60, max:60, holidayIsFree:false },
+    HPL:{ label:"Half Pay Leave",    value:10, max:10, holidayIsFree:false }
+  },
+  // How many days of each type the person wants to use, built up in the planner.
+  mixAlloc: { CL:0, RH:0, OH:0, EL:0, HPL:0 },
+  // Specific RH dates the person has picked (either via Settings or the
+  // checkbox on the planner) — up to their RH balance, still spendable.
+  chosenRH: [],
+  // RH dates that have actually been applied/spent — kept permanently so
+  // the calendar never shows an already-used festival as still available.
+  usedRH: [],
+  // holidays keyed by "YYYY-MM-DD" -> {name, source}
+  holidays: {},
+  lastPlan: null
+};
+
+/* ----------------------------------------------------------------
+   1b. LEAVE TYPE COLOR PALETTE — single source of truth so the
+   dashboard, timeline pegs, and calendar highlighting all agree.
+---------------------------------------------------------------- */
+const TYPE_COLOR = {
+  CL:  { c:"#34D399", soft:"rgba(52,211,153,.16)"  }, // green
+  RH:  { c:"#F472B6", soft:"rgba(244,114,182,.17)" }, // pink
+  OH:  { c:"#2DD4BF", soft:"rgba(45,212,191,.16)"  }, // teal
+  EL:  { c:"#7C9EFF", soft:"rgba(124,158,255,.16)" }, // indigo
+  HPL: { c:"#C084FC", soft:"rgba(192,132,252,.16)" }  // purple
+};
+
+/* ----------------------------------------------------------------
+   2. PRESET HOLIDAY CALENDARS
+   The IN 2026 list below is transcribed from DoP&T O.M. F.No.12/2/2023-JCA
+   dated 3 July 2025 ("Holidays to be observed in Central Government
+   Offices during the year 2026"), Annexure-I, for Delhi/New Delhi —
+   the calendar the MoD Secretariat and most non-operational central
+   government offices follow. Users can add more via Settings.
+---------------------------------------------------------------- */
+const PRESETS = {
+  IN: {
+    2025:[["2025-01-26","Republic Day"],["2025-03-14","Holi"],["2025-03-31","Eid-ul-Fitr"],
+      ["2025-04-18","Good Friday"],["2025-08-15","Independence Day"],["2025-10-02","Gandhi Jayanti"],
+      ["2025-10-20","Diwali"],["2025-12-25","Christmas Day"]],
+    // Annexure-I, DoP&T O.M. dated 03.07.2025 — 17 compulsory holidays, Delhi/New Delhi.
+    2026:[["2026-01-26","Republic Day"],["2026-03-04","Holi"],["2026-03-21","Id-ul-Fitr"],
+      ["2026-03-26","Ram Navami"],["2026-03-31","Mahavir Jayanti"],["2026-04-03","Good Friday"],
+      ["2026-05-01","Buddha Purnima"],["2026-05-27","Id-ul-Zuha (Bakrid)"],["2026-06-26","Muharram"],
+      ["2026-08-15","Independence Day"],["2026-08-26","Milad-un-Nabi (Id-e-Milad)"],
+      ["2026-09-04","Janmashtami"],["2026-10-02","Gandhi Jayanti"],["2026-10-20","Dussehra"],
+      ["2026-11-08","Diwali"],["2026-11-24","Guru Nanak's Birthday"],["2026-12-25","Christmas Day"]]
+  },
+  US: {
+    2025:[["2025-01-01","New Year's Day"],["2025-01-20","Martin Luther King Jr. Day"],["2025-02-17","Presidents' Day"],
+      ["2025-05-26","Memorial Day"],["2025-06-19","Juneteenth"],["2025-07-04","Independence Day"],
+      ["2025-09-01","Labor Day"],["2025-11-27","Thanksgiving Day"],["2025-12-25","Christmas Day"]],
+    2026:[["2026-01-01","New Year's Day"],["2026-01-19","Martin Luther King Jr. Day"],["2026-02-16","Presidents' Day"],
+      ["2026-05-25","Memorial Day"],["2026-06-19","Juneteenth"],["2026-07-04","Independence Day (obs.)"],
+      ["2026-09-07","Labor Day"],["2026-11-26","Thanksgiving Day"],["2026-12-25","Christmas Day"]]
+  },
+  UK: {
+    2025:[["2025-01-01","New Year's Day"],["2025-04-18","Good Friday"],["2025-04-21","Easter Monday"],
+      ["2025-05-05","Early May Bank Holiday"],["2025-05-26","Spring Bank Holiday"],["2025-08-25","Summer Bank Holiday"],
+      ["2025-12-25","Christmas Day"],["2025-12-26","Boxing Day"]],
+    2026:[["2026-01-01","New Year's Day"],["2026-04-03","Good Friday"],["2026-04-06","Easter Monday"],
+      ["2026-05-04","Early May Bank Holiday"],["2026-05-25","Spring Bank Holiday"],["2026-08-31","Summer Bank Holiday"],
+      ["2026-12-25","Christmas Day"],["2026-12-28","Boxing Day (subst.)"]]
+  }
+};
+
+/* Annexure-II, DoP&T O.M. dated 03.07.2025 — the full 34-option Restricted
+   Holiday list for 2026 (Delhi/New Delhi). Every CCS(Leave) Rules employee
+   picks any 2 of these for their personal RH quota — this is what powers
+   the Restricted Holiday picker in Settings. */
+const RESTRICTED_HOLIDAYS_IN_2026 = [
+  ["2026-01-01","New Year's Day"],["2026-01-03","Hazarat Ali's Birthday"],["2026-01-14","Makar Sankranti"],
+  ["2026-01-14","Magha Bihu / Pongal"],["2026-01-23","Sri Panchami / Basant Panchami"],
+  ["2026-02-01","Guru Ravi Das's Birthday"],["2026-02-12","Birthday of Swami Dayananda Saraswati"],
+  ["2026-02-15","Maha Shivratri"],["2026-02-19","Shivaji Jayanti"],["2026-03-03","Holika Dahan"],
+  ["2026-03-03","Dolyatra"],["2026-03-19","Chaitra Sukladi / Gudi Padava / Ugadi / Cheti Chand"],
+  ["2026-03-20","Jamat-Ul-Vida"],["2026-04-05","Easter Sunday"],
+  ["2026-04-14","Vaisakhi / Vishu / Meshadi (Tamil New Year)"],
+  ["2026-04-15","Vaisakhadi (Bengal) / Bahag Bihu (Assam)"],["2026-05-09","Birthday of Guru Rabindranath Tagore"],
+  ["2026-07-16","Rath Yatra"],["2026-08-15","Parsi New Year's Day / Nauraj"],["2026-08-26","Onam"],
+  ["2026-08-28","Raksha Bandhan"],["2026-09-14","Ganesh Chaturthi"],["2026-10-18","Dussehra (Saptami)"],
+  ["2026-10-19","Dussehra (Mahashtami)"],["2026-10-20","Dussehra (Mahanavami)"],
+  ["2026-10-26","Maharishi Valmiki's Birthday"],["2026-10-29","Karva Chauth"],["2026-11-08","Naraka Chaturdasi"],
+  ["2026-11-09","Govardhan Puja"],["2026-11-11","Bhai Duj"],["2026-11-15","Chhath Puja"],
+  ["2026-11-24","Guru Teg Bahadur's Martyrdom Day"],["2026-12-23","Hazarat Ali's Birthday"],
+  ["2026-12-24","Christmas Eve"]
+];
+
+// Seed with the India preset for the current + next year so the app feels alive by default.
+[today.getFullYear(), today.getFullYear()+1].forEach(y=>{
+  (PRESETS.IN[y]||[]).forEach(([k,name])=>{ state.holidays[k] = { name, source:"IN" }; });
+});
+
+/* ----------------------------------------------------------------
+   3. DAY CLASSIFICATION
+---------------------------------------------------------------- */
+function isWeekend(d){
+  const dow = d.getDay();
+  if(state.weekendPattern === "sun-only") return dow === 0;
+  if(state.weekendPattern === "sat-sun") return dow === 0 || dow === 6;
+  return state.customWeekendDays.includes(dow);
+}
+function isHoliday(d){ return !!state.holidays[toKey(d)]; }
+function holidayName(d){ const h = state.holidays[toKey(d)]; return h ? h.name : null; }
+
+// type: 'weekend' | 'holiday' | 'working'  (holiday takes precedence over weekend for display,
+// but both are equally "free" days that don't consume leave)
+function classify(d){
+  if(isHoliday(d)) return "holiday";
+  if(isWeekend(d)) return "weekend";
+  return "working";
+}
+
+/* ----------------------------------------------------------------
+   4. CORE ALGORITHM — maximize consecutive time off
+---------------------------------------------------------------- */
+function computePlan(startDate, leaveAvailable, skipFreeDays){
+  // skipFreeDays = true  -> CL / RH / OH behavior: weekends & holidays are free,
+  //                          don't consume balance, and the break rides through them.
+  // skipFreeDays = false -> EL / HPL behavior: every calendar day (including
+  //                          Sundays & public holidays) inside the leave period
+  //                          consumes the balance — no free skipping mid-leave.
+  let cursor = new Date(startDate);
+  let leaveUsed = 0;
+  let weekendCount = 0;
+  let holidayCount = 0;
+  const days = [];
+
+  // Phase 1 — walk forward from the start date, consuming balance according
+  // to the rule above, until the balance is exhausted.
+  if(leaveAvailable > 0){
+    while(leaveUsed < leaveAvailable){
+      const t = classify(cursor);
+      const isFreeDay = (t === "weekend" || t === "holiday");
+      const consumesBalance = !(isFreeDay && skipFreeDays);
+      days.push({
+        date:new Date(cursor),
+        type: consumesBalance ? "leave" : t,
+        name: t === "holiday" ? holidayName(cursor) : null,
+        calendarType: t
+      });
+      if(t === "weekend") weekendCount++;
+      else if(t === "holiday") holidayCount++;
+      if(consumesBalance) leaveUsed++;
+      cursor = addDays(cursor,1);
+    }
+  }
+
+  // Phase 2 — once the balance is spent, ride any weekend/holiday days that
+  // immediately follow for free, since no leave is needed to cover them.
+  while(true){
+    const t = classify(cursor);
+    if(t === "weekend" || t === "holiday"){
+      days.push({ date:new Date(cursor), type:t, name: t==="holiday" ? holidayName(cursor) : null, calendarType:t });
+      if(t==="weekend") weekendCount++; else holidayCount++;
+      cursor = addDays(cursor,1);
+    } else break;
+  }
+
+  const returnDate = new Date(cursor); // first working day back
+  const totalDaysOff = days.length;
+  const extraFreeDays = totalDaysOff - leaveUsed;
+
+  return {
+    startDate: new Date(startDate),
+    leaveUsed, totalDaysOff, weekendCount, holidayCount, extraFreeDays,
+    returnDate, days
+  };
+}
+
+/* ----------------------------------------------------------------
+   4b. MIXED-LEAVE ALGORITHM — combine multiple leave types in one break.
+   Rules:
+   - CL, OH are "working-day" types: weekends & holidays are always
+     free for them and never consume balance.
+   - EL, HPL are "calendar" types: once the leave has begun, EVERY day —
+     Sundays/weekends and holidays included — consumes balance. They are
+     free only at the very beginning (leading prefix), and are never
+     folded in for free at the end; only an RH date may be free at the end.
+   - RH is NOT a flexible day-count. A Restricted Holiday is tied to one
+     specific, pre-chosen calendar date (picked in Settings from the
+     official list) — you can't "spend" RH on an arbitrary day. So RH is
+     auto-detected here: whenever the walk reaches one of the person's
+     chosen RH dates and their RH balance isn't exhausted, that day is
+     folded in for free automatically — unless the person has explicitly
+     opted out of that specific date via the checkbox in the planner.
+   - With CL/OH, a chosen RH date can fall anywhere in the walk (RH mixes
+     freely with working-day leave).
+   - With EL/HPL, a chosen RH date only folds in if it sits at the very
+     start (prefix) or immediately after the block ends (suffix) — never
+     in the middle — so RH can bookend regular leave but not interrupt it.
+   - EL and HPL can be combined together in one continuous block.
+---------------------------------------------------------------- */
+function computeMixedPlan(startDate, alloc){
+  let cursor = new Date(startDate);
+  const days = [];
+  let weekendCount = 0, holidayCount = 0;
+  const used = { CL:0, RH:0, OH:0, EL:0, HPL:0 };
+  let rhRemaining = state.balances.RH.value;
+
+  function isChosenRH(d){ const k = toKey(d); return state.chosenRH.includes(k) && !state.usedRH.includes(k); }
+  function rhLabel(d){ const item = RESTRICTED_HOLIDAYS_IN_2026.find(([k])=>k===toKey(d)); return item ? item[1] : null; }
+
+  // If `cursor` is one of the person's chosen RH dates (and isn't already
+  // a gazetted holiday, and RH balance remains), fold it in for free and
+  // advance. Returns true if it consumed a day, so callers can loop for
+  // consecutive chosen dates.
+  function tryFoldRH(){
+    const t = classify(cursor);
+    if(t !== "holiday" && isChosenRH(cursor) && rhRemaining > 0){
+      days.push({ date:new Date(cursor), leaveType:"RH", calendarType:t, name: rhLabel(cursor) });
+      if(t === "weekend") weekendCount++;
+      rhRemaining--; used.RH++;
+      cursor = addDays(cursor,1);
+      return true;
+    }
+    return false;
+  }
+
+  // Flips to true the moment any day actually consumes leave balance. Until
+  // then we're still in the "beginning" of the break, where a holiday is a
+  // free prefix even for EL/HPL.
+  let blockStarted = false;
+
+  function consume(type, count, foldRHAnywhere){
+    if(!count || count <= 0) return;
+    const offDaysFree = state.balances[type].holidayIsFree; // true: CL/OH, false: EL/HPL
+    let n = 0;
+    while(n < count){
+      if((foldRHAnywhere || !blockStarted) && tryFoldRH()) continue;
+      const t = classify(cursor);
+      let consumesBalance;
+      if(t === "working") consumesBalance = true;
+      else if(offDaysFree) consumesBalance = false;  // CL/OH: Sundays & holidays always free
+      else consumesBalance = blockStarted;           // EL/HPL: Sundays & holidays count, free only at the very start
+      days.push({
+        date:new Date(cursor),
+        leaveType: consumesBalance ? type : null,
+        calendarType: t,
+        name: t === "holiday" ? holidayName(cursor) : null
+      });
+      if(t === "weekend") weekendCount++;
+      else if(t === "holiday") holidayCount++;
+      if(consumesBalance){ n++; used[type]++; blockStarted = true; }
+      cursor = addDays(cursor,1);
+    }
+  }
+
+  // Always check for a leading chosen RH date first, regardless of what
+  // else is allocated — this is what makes "just take my RH day, no other
+  // leave" work as its own minimal plan, not just a prefix to a bigger one.
+  while(tryFoldRH()){}
+
+  const calendarMode = (alloc.EL > 0 || alloc.HPL > 0);
+
+  if(calendarMode){
+    consume("EL", alloc.EL, false);
+    consume("HPL", alloc.HPL, false);
+  } else {
+    // Working-day types mix freely with RH at any position — order between
+    // CL/OH doesn't change the total outcome, just which day carries which label.
+    consume("OH", alloc.OH, true);
+    consume("CL", alloc.CL, true);
+  }
+
+  if(calendarMode){
+    // EL/HPL end: Sundays and holidays after the last leave day are NOT
+    // free extensions — only a chosen RH date may fold in at the end.
+    while(tryFoldRH()){}
+    // Any uncounted Sunday/holiday that follows isn't part of the break;
+    // just step past it to find the first working day back.
+    while(true){
+      const t = classify(cursor);
+      if(t === "weekend" || t === "holiday") cursor = addDays(cursor,1);
+      else break;
+    }
+  } else {
+    // CL/OH end: weekends, holidays AND any chosen RH date that
+    // immediately follows fold in for free (no leave needed to cover them).
+    while(true){
+      const t = classify(cursor);
+      if(t === "weekend" || t === "holiday"){
+        days.push({ date:new Date(cursor), leaveType:null, calendarType:t, name: t==="holiday" ? holidayName(cursor) : null });
+        if(t==="weekend") weekendCount++; else holidayCount++;
+        cursor = addDays(cursor,1);
+        continue;
+      }
+      if(tryFoldRH()) continue;
+      break;
+    }
+  }
+
+  const returnDate = new Date(cursor);
+  const totalDaysOff = days.length;
+  const totalUsed = Object.values(used).reduce((a,b)=>a+b,0);
+  const extraFreeDays = totalDaysOff - totalUsed;
+
+  return { startDate:new Date(startDate), used, totalUsed, totalDaysOff, weekendCount, holidayCount, extraFreeDays, returnDate, days, calendarMode };
+}
+
+
+/* Find best leave opportunities across a year: for every short run of
+   working days sandwiched by (or leading into) weekends/holidays, work out
+   the efficiency of bridging it. */
+function findOpportunities(year, maxBridge){
+  maxBridge = maxBridge || 6;
+  const start = new Date(year,0,1);
+  const end = new Date(year,11,31);
+
+  // Build a day-by-day type array for the year.
+  const types = [];
+  for(let d=new Date(start); d<=end; d=addDays(d,1)) types.push(classify(new Date(d)));
+
+  const results = [];
+  let i = 0;
+  while(i < types.length){
+    if(types[i] === "working"){
+      let j = i;
+      while(j < types.length && types[j] === "working") j++;
+      const runLen = j - i; // working-day run length [i, j)
+      if(runLen > 0 && runLen <= maxBridge){
+        // find the start of the preceding off-block (walk backward from i)
+        let blockStartIdx = i;
+        while(blockStartIdx > 0 && types[blockStartIdx-1] !== "working") blockStartIdx--;
+        const blockStartDate = addDays(start, blockStartIdx);
+        const plan = computePlan(blockStartDate, runLen, true);
+        // only keep sensible, forward-looking opportunities
+        if(plan.leaveUsed === runLen && plan.totalDaysOff > plan.leaveUsed){
+          results.push({
+            cl: runLen,
+            totalDaysOff: plan.totalDaysOff,
+            startDate: plan.startDate,
+            returnDate: plan.returnDate,
+            efficiency: plan.totalDaysOff / runLen,
+            weekendCount: plan.weekendCount,
+            holidayCount: plan.holidayCount
+          });
+        }
+      }
+      i = j;
+    } else i++;
+  }
+
+  // de-duplicate by start date + cl, sort by efficiency then by total days off
+  const seen = new Set();
+  const unique = results.filter(r=>{
+    const k = toKey(r.startDate)+"_"+r.cl;
+    if(seen.has(k)) return false;
+    seen.add(k); return true;
+  });
+  unique.sort((a,b)=> b.efficiency - a.efficiency || b.totalDaysOff - a.totalDaysOff);
+  return unique.slice(0,9);
+}
+
+/* ----------------------------------------------------------------
+   5. RENDER — DASHBOARD CARDS
+---------------------------------------------------------------- */
+function renderDashboard(){
+  const wrap = document.getElementById("dashCards");
+  wrap.innerHTML = "";
+  const icons = {
+    CL:'<path d="M8 7V3m8 4V3M4 11h16M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>',
+    EL:'<path d="M12 2v20M2 12h20"/>',
+    RH:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/>',
+    OH:'<path d="M12 2l3 6 6 .9-4.5 4.2 1 6-5.5-3-5.5 3 1-6L3 8.9 9 8z"/>',
+    HPL:'<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 000 18z" fill="currentColor" stroke="none"/>'
+  };
+  Object.keys(state.balances).forEach((key,idx)=>{
+    const b = state.balances[key];
+    const col = TYPE_COLOR[key];
+    const max = Math.max(b.max, 1);
+    const usedSoFar = Math.max(b.max - b.value, 0);
+    const el = document.createElement("div");
+    el.className = "dash-card glass glass-tight";
+    el.style.animationDelay = (idx*0.05)+"s";
+    el.style.setProperty("--card-color", col.c);
+    el.style.setProperty("--card-glow", col.soft);
+    el.innerHTML = `
+      <div class="dc-top">
+        <span class="dc-label">${key}</span>
+        <span class="dc-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">${icons[key]}</svg></span>
+      </div>
+      <div class="dc-value">${b.value}<span style="font-size:.85rem;color:var(--text-lo);font-weight:600;"> days</span></div>
+      <div class="dc-sub">${b.label} — ${usedSoFar} used of ${b.max}</div>
+      <div class="dc-bar"><i style="width:${clamp(b.value/max*100,4,100)}%"></i></div>
+    `;
+    wrap.appendChild(el);
+  });
+}
+
+/* ----------------------------------------------------------------
+   6. RENDER — CALENDAR
+---------------------------------------------------------------- */
+function renderWeekdayRow(){
+  const row = document.getElementById("weekdayRow");
+  row.innerHTML = WEEKDAY_SHORT.map(w=>`<span>${w}</span>`).join("");
+}
+
+/* Builds the calendar grid from scratch — creates one cell per day of the
+   displayed month, with a click handler and a stable data-date attribute.
+   Only call this when the MONTH being displayed actually changes (nav
+   arrows, Today, jumping to a date). It ends by painting the current
+   highlight state via updateCalendarHighlights(). */
+function renderCalendarGrid(){
+  document.getElementById("calTitle").textContent = MONTH_NAMES[state.calMonth]+" "+state.calYear;
+  const grid = document.getElementById("calGrid");
+  grid.innerHTML = "";
+
+  const firstOfMonth = new Date(state.calYear, state.calMonth, 1);
+  const startOffset = firstOfMonth.getDay();
+  const daysInMonth = new Date(state.calYear, state.calMonth+1, 0).getDate();
+
+  for(let i=0;i<startOffset;i++){
+    const blank = document.createElement("div");
+    blank.className = "day-cell empty";
+    grid.appendChild(blank);
+  }
+
+  for(let day=1; day<=daysInMonth; day++){
+    const d = new Date(state.calYear, state.calMonth, day);
+    const cell = document.createElement("button");
+    cell.type = "button";
+    cell.className = "day-cell";
+    cell.dataset.date = toKey(d);
+    cell.style.animationDelay = (day*0.008)+"s";
+    cell.innerHTML = `<span class="num">${day}</span>`;
+    cell.addEventListener("click", ()=>{
+      if(state.selectedDate && sameDay(d, state.selectedDate)) clearSelection();
+      else selectDate(d);
+    });
+    grid.appendChild(cell);
+  }
+
+  updateCalendarHighlights();
+}
+
+/* Repaints classes/tooltips on the EXISTING calendar cells — no DOM
+   creation, so no animation replay and no flicker. Call this for anything
+   that changes leave data, holidays, weekend pattern, RH picks, or the
+   selected date/plan, as long as the displayed month itself hasn't moved. */
+function updateCalendarHighlights(){
+  const plan = state.lastPlan;
+  document.querySelectorAll("#calGrid .day-cell[data-date]").forEach(cell=>{
+    const key = cell.dataset.date;
+    const d = fromKey(key);
+    const type = classify(d);
+    const isSelected = !!(state.selectedDate && sameDay(d, state.selectedDate));
+    const segment = plan ? plan.days.find(pd=>sameDay(pd.date,d)) : null;
+    const inRange = !!(segment && !isSelected);
+
+    const isHolidayDay = type === "holiday";
+    const isRHUsed = !isHolidayDay && state.usedRH.includes(key);
+    const isRHPick = !isHolidayDay && !isRHUsed && state.chosenRH.includes(key);
+    const rhListItem = RESTRICTED_HOLIDAYS_IN_2026.find(([k])=>k===key);
+    const isRHOption = !isHolidayDay && !isRHUsed && !isRHPick && !!rhListItem;
+
+    cell.classList.toggle("is-holiday", isHolidayDay);
+    cell.classList.toggle("is-rh-used", isRHUsed);
+    cell.classList.toggle("is-rh-pick", isRHPick);
+    cell.classList.toggle("is-rh-option", isRHOption);
+    cell.classList.toggle("is-weekend", type==="weekend" && !isRHUsed && !isRHPick); // a pick or a used day takes precedence over weekend styling
+    cell.classList.toggle("is-today", sameDay(d, today));
+    cell.classList.toggle("is-selected", isSelected);
+    cell.classList.toggle("in-range", inRange);
+
+    if(inRange){
+      const col = segment.leaveType ? TYPE_COLOR[segment.leaveType] : null;
+      if(col){ cell.style.setProperty("--seg-bg", col.soft); cell.style.setProperty("--seg-color", col.c); }
+      else { cell.style.removeProperty("--seg-bg"); cell.style.removeProperty("--seg-color"); }
+    } else {
+      cell.style.removeProperty("--seg-bg"); cell.style.removeProperty("--seg-color");
+    }
+
+    const hname = holidayName(d);
+    cell.title = hname ? hname
+      : isRHUsed ? "RH used — "+(rhListItem?rhListItem[1]:"")
+      : isRHPick ? "Your RH pick — "+(rhListItem?rhListItem[1]:"")
+      : isRHOption ? "RH option (not picked): "+rhListItem[1]
+      : (type==="weekend" ? "Weekend" : "");
+
+    let dot = cell.querySelector(".dot");
+    if(type !== "working" || isRHPick || isRHUsed){
+      if(!dot){ dot = document.createElement("span"); dot.className = "dot"; cell.appendChild(dot); }
+    } else if(dot){
+      dot.remove();
+    }
+  });
+}
+
+/* ----------------------------------------------------------------
+   7. SELECT DATE + THE MIXED-LEAVE BUILDER
+---------------------------------------------------------------- */
+function selectDate(d){
+  state.selectedDate = new Date(d);
+  recalcMixPlan();
+  updateCalendarHighlights();
+  renderResultPanel();
+}
+
+// Clears the current date selection and any in-progress allocation, returning
+// the planner to its empty state. Reachable via the Clear button or by
+// tapping the already-selected date again.
+function clearSelection(){
+  state.selectedDate = null;
+  state.mixAlloc = { CL:0, RH:0, OH:0, EL:0, HPL:0 };
+  state.lastPlan = null;
+  updateCalendarHighlights();
+  renderResultPanel();
+}
+
+// Zeroes out the day counts but keeps the date selected, so the person can
+// start a fresh allocation without losing their place on the calendar.
+function resetMixValues(){
+  state.mixAlloc = { CL:0, RH:0, OH:0, EL:0, HPL:0 };
+  recalcMixPlan();
+  renderResultPanel();
+  updateCalendarHighlights();
+}
+
+function totalAlloc(){ return Object.values(state.mixAlloc).reduce((a,b)=>a+b,0); }
+
+function recalcMixPlan(){
+  const selectedIsUsableRH = state.selectedDate && state.chosenRH.includes(toKey(state.selectedDate));
+  if(!state.selectedDate || (totalAlloc() === 0 && !selectedIsUsableRH)){ state.lastPlan = null; return; }
+  state.lastPlan = computeMixedPlan(state.selectedDate, state.mixAlloc);
+}
+
+/* Renders the whole result panel from scratch. Only called when the
+   selected date changes (or the plan is cleared/applied) — NOT on every
+   keystroke, since replacing input elements mid-type would steal focus. */
+function renderResultPanel(){
+  const panel = document.getElementById("resultPanel");
+
+  if(!state.selectedDate){
+    panel.innerHTML = `<div class="result-empty" id="resultEmpty">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M8 7V3m8 4V3M4 11h16M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+      <b>Pick a date to plan a break</b>
+      <span>Tap any day on the calendar, then choose how many days of each leave type to use.</span>
+    </div>`;
+    return;
+  }
+
+  const alloc = state.mixAlloc;
+  const rowConfig = ["CL","OH","EL","HPL"];
+
+  const rowsHTML = rowConfig.map(key=>{
+    const b = state.balances[key];
+    const col = TYPE_COLOR[key];
+    const val = alloc[key];
+    return `
+      <div class="mix-row" data-row-key="${key}">
+        <div class="mix-row-top">
+          <span class="mr-dot" style="background:${col.c};"></span>
+          <span class="mr-label">${key}<small>${b.label}</small></span>
+          <input type="number" inputmode="numeric" min="0" max="${b.value}" step="1"
+                 value="${val}" data-mix-key="${key}">
+          <span class="mr-max">/ ${b.value}d</span>
+        </div>
+        <input type="range" min="0" max="${Math.max(b.value,1)}" step="1" value="${val}"
+               class="mr-slider" style="accent-color:${col.c}; color:${col.c};" data-mix-slider="${key}"
+               aria-label="${b.label} days">
+      </div>`;
+  }).join("");
+
+  panel.innerHTML = `
+    <div class="result-header">
+      <h3>Build your break</h3>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <span class="rh-date">${fmtLong(state.selectedDate)}</span>
+        <button class="btn btn-ghost btn-sm" id="btnClearSelection" title="Clear selection">Clear</button>
+      </div>
+    </div>
+
+    <div id="rhToggleBlock"></div>
+
+    <div class="mix-builder">
+      <div class="mix-rows">${rowsHTML}</div>
+      <div class="mix-hint" id="mixHintText"></div>
+    </div>
+
+    <div id="mixResultBody"></div>
+  `;
+
+  panel.querySelectorAll("[data-mix-key]").forEach(inp=>{
+    inp.addEventListener("input", ()=> onMixControlChange(inp));
+  });
+  panel.querySelectorAll("[data-mix-slider]").forEach(sl=>{
+    sl.addEventListener("input", ()=> onMixControlChange(sl));
+  });
+  document.getElementById("btnClearSelection").addEventListener("click", clearSelection);
+
+  updateMixRowsGating();
+  renderRHToggles();
+  updateMixResultBody();
+}
+
+/* Handles a change from EITHER the number field or its paired slider,
+   without re-rendering any input — only the sibling control (the other
+   one in the same row), gating, and the result body get touched. This is
+   what keeps focus/cursor and any in-progress drag intact. */
+function onMixControlChange(triggerEl){
+  const key = triggerEl.dataset.mixKey || triggerEl.dataset.mixSlider;
+  const max = state.balances[key].value;
+  const rawVal = triggerEl.value;
+  const val = rawVal === "" ? 0 : clamp(parseInt(rawVal,10) || 0, 0, max);
+
+  // Only rewrite the number field's own text if it actually needed
+  // clamping (e.g. typed "999") — never touch the control being used.
+  if(triggerEl.type === "number" && rawVal !== "" && String(val) !== rawVal){
+    triggerEl.value = val;
+  }
+  state.mixAlloc[key] = val;
+  syncSiblingControl(key, val, triggerEl);
+
+  // CL/OH (working-day leave) and EL/HPL (calendar leave) are mutually
+  // exclusive — RH is the only type that bridges both. Zero out the other
+  // group's state and both of its controls, but never touch the row in use.
+  if((key==="EL" || key==="HPL") && val>0){
+    state.mixAlloc.CL = 0; state.mixAlloc.OH = 0;
+    setRowControls("CL", 0); setRowControls("OH", 0);
+  }
+  if((key==="CL" || key==="OH") && val>0){
+    state.mixAlloc.EL = 0; state.mixAlloc.HPL = 0;
+    setRowControls("EL", 0); setRowControls("HPL", 0);
+  }
+
+  recalcMixPlan();
+  updateMixRowsGating();
+  renderRHToggles();
+  updateMixResultBody();
+  updateCalendarHighlights();
+}
+
+// Keeps a row's number field and slider mirroring each other — updates
+// whichever one ISN'T the control the person just interacted with.
+function syncSiblingControl(key, val, triggerEl){
+  const row = document.querySelector(`.mix-row[data-row-key="${key}"]`);
+  if(!row) return;
+  const numInp = row.querySelector("[data-mix-key]");
+  const rangeInp = row.querySelector("[data-mix-slider]");
+  if(numInp && numInp !== triggerEl) numInp.value = val;
+  if(rangeInp && rangeInp !== triggerEl) rangeInp.value = val;
+}
+
+// Forces both controls of a row to a given value — used when zeroing out a
+// mutually-exclusive group. Guarded against the active element so it never
+// interrupts whichever control the person is currently using.
+function setRowControls(key, val){
+  const row = document.querySelector(`.mix-row[data-row-key="${key}"]`);
+  if(!row) return;
+  const numInp = row.querySelector("[data-mix-key]");
+  const rangeInp = row.querySelector("[data-mix-slider]");
+  if(numInp && document.activeElement !== numInp) numInp.value = val;
+  if(rangeInp && document.activeElement !== rangeInp) rangeInp.value = val;
+}
+
+// Finds every chosen RH date that's relevant to the CURRENT selection/plan —
+// either the selected date itself (works even with nothing allocated yet),
+// or a date that would fold in as a prefix/suffix once alloc is added. Uses
+function isRHOption(d){ return RESTRICTED_HOLIDAYS_IN_2026.some(([k])=>k===toKey(d)); }
+
+// Discovers every RH date that COULD fold into the CURRENT plan (prefix or
+// suffix for EL/HPL, anywhere for CL/OH), whether or not it has been picked
+// yet. Each unused official option is tried ON ITS OWN (added to the real
+// picks, quota ceiling lifted) so one option can't shift the block and hide
+// another; real state is restored immediately. This is what lets a
+// not-yet-picked festival show up as a checkbox right when it's relevant.
+// Already-used dates are excluded: they're permanently spent.
+function findRHFoldPositions(startDate, alloc){
+  const savedChosen = state.chosenRH;
+  const savedRH = state.balances.RH.value;
+  const found = new Set();
+  try{
+    state.balances.RH.value = 99;
+    // dates that already fold in under the current picks stay togglable
+    computeMixedPlan(startDate, alloc).days.forEach(d=>{ if(d.leaveType==="RH") found.add(toKey(d.date)); });
+    RESTRICTED_HOLIDAYS_IN_2026.forEach(([k])=>{
+      if(state.usedRH.includes(k) || savedChosen.includes(k)) return;
+      state.chosenRH = [...savedChosen, k];
+      const probe = computeMixedPlan(startDate, alloc);
+      if(probe.days.some(d=>d.leaveType==="RH" && toKey(d.date)===k)) found.add(k);
+    });
+  } finally {
+    state.chosenRH = savedChosen;
+    state.balances.RH.value = savedRH;
+  }
+  return [...found];
+}
+
+// Every RH date relevant to what's on screen right now: the selected date
+// itself (if it's an official option, used or not — works even with
+// nothing allocated), plus any not-yet-used boundary date the current
+// allocation would reach.
+function getRHCandidates(){
+  if(!state.selectedDate) return [];
+  const candidates = new Set();
+  if(isRHOption(state.selectedDate)) candidates.add(toKey(state.selectedDate));
+  if(totalAlloc() > 0){
+    findRHFoldPositions(state.selectedDate, state.mixAlloc).forEach(k=>candidates.add(k));
+  }
+  return [...candidates].sort();
+}
+
+// Renders a checkbox for each relevant RH date. Checking one picks it (if a
+// quota slot is free) AND uses it here; unchecking un-picks it entirely,
+// freeing that slot. Already-used dates get a plain info note instead —
+// there's nothing left to toggle once a festival's RH has been spent.
+function renderRHToggles(){
+  const wrap = document.getElementById("rhToggleBlock");
+  if(!wrap) return;
+  const candidates = getRHCandidates();
+  if(!candidates.length){ wrap.innerHTML = ""; return; }
+
+  const quotaFull = state.chosenRH.length >= state.balances.RH.value;
+
+  wrap.innerHTML = candidates.map(k=>{
+    const item = RESTRICTED_HOLIDAYS_IN_2026.find(([dk])=>dk===k);
+    const label = item ? item[1] : "Restricted Holiday";
+
+    if(state.usedRH.includes(k)){
+      return `<div class="rh-toggle rh-toggle-used">
+        <span class="rh-used-check">✓</span>
+        <span>RH already used on <b>${fmtShort(fromKey(k))}</b> — ${label}</span>
+      </div>`;
+    }
+
+    const picked = state.chosenRH.includes(k);
+    const blocked = !picked && quotaFull;
+    let noteText = "";
+    if(blocked){
+      const allSpoken = [...state.chosenRH, ...state.usedRH].map(ck=>fmtShort(fromKey(ck))).join(", ");
+      noteText = state.chosenRH.length > 0
+        ? `Both your RH days are already spoken for (${allSpoken}) — free one up in Settings first.`
+        : `Both your RH days are already used for the year (${allSpoken}).`;
+    }
+    return `<label class="rh-toggle ${blocked?"disabled":""}">
+      <input type="checkbox" data-rh-toggle="${k}" ${picked?"checked":""} ${blocked?"disabled":""}>
+      <span>Take RH on <b>${fmtShort(fromKey(k))}</b> — ${label}${noteText?`<br><small>${noteText}</small>`:""}</span>
+    </label>`;
+  }).join("");
+
+  wrap.querySelectorAll("[data-rh-toggle]").forEach(cb=>{
+    cb.addEventListener("change", ()=>{
+      const k = cb.dataset.rhToggle;
+      if(cb.checked){
+        if(state.chosenRH.length < state.balances.RH.value && !state.chosenRH.includes(k)) state.chosenRH.push(k);
+      } else {
+        state.chosenRH = state.chosenRH.filter(x=>x!==k);
+      }
+      recalcMixPlan();
+      renderRHToggles();
+      updateMixResultBody();
+      updateCalendarHighlights();
+    });
+  });
+}
+
+// Updates disabled/active states on the existing row elements in place —
+// never rebuilds the <input> nodes, so this is always safe to call mid-type.
+function updateMixRowsGating(){
+  const alloc = state.mixAlloc;
+  const calendarMode = (alloc.EL > 0 || alloc.HPL > 0);
+  const flexMode = (alloc.CL > 0 || alloc.OH > 0);
+  const disabledMap = { CL:calendarMode, OH:calendarMode, EL:flexMode, HPL:flexMode };
+
+  Object.keys(disabledMap).forEach(key=>{
+    const row = document.querySelector(`.mix-row[data-row-key="${key}"]`);
+    if(!row) return;
+    const dis = disabledMap[key];
+    row.classList.toggle("disabled", dis);
+    const numInp = row.querySelector("[data-mix-key]");
+    const rangeInp = row.querySelector("[data-mix-slider]");
+    if(numInp) numInp.disabled = dis;
+    if(rangeInp) rangeInp.disabled = dis;
+  });
+
+  const hintEl = document.getElementById("mixHintText");
+  if(hintEl){
+    const rhLeft = state.balances.RH.value;
+    const rhBit = rhLeft > 0
+      ? (state.chosenRH.length
+          ? ` Your picked RH date${state.chosenRH.length>1?"s":""} ${calendarMode ? "will bookend this block" : "mix in"} automatically if in range.`
+          : ` You haven't picked your RH dates yet — set them in Settings to have them fold in automatically.`)
+      : "";
+    hintEl.innerHTML = (calendarMode
+      ? "EL &amp; HPL run as one calendar block: Sundays and holidays inside it use up a day, free only at the very start. Only RH can also be free at the end."
+      : "CL &amp; OH mix freely in any order — weekends &amp; holidays are always free for these.") + rhBit;
+  }
+}
+
+// Rebuilds only the stats/timeline/apply area — safe to call on every
+// keystroke since it contains no persistent input elements.
+function updateMixResultBody(){
+  const body = document.getElementById("mixResultBody");
+  if(!body) return;
+  const plan = state.lastPlan;
+  const hasAlloc = totalAlloc() > 0;
+  body.innerHTML = plan ? renderMixResultHTML(plan) : `
+    <div class="result-empty" style="padding:26px 10px;">
+      <span>${hasAlloc ? "That combination doesn't add up to any leave days yet." : "Set at least one day above to see your break."}</span>
+    </div>
+  `;
+  const applyBtn = document.getElementById("btnApplyPlan");
+  if(applyBtn) applyBtn.addEventListener("click", applyPlan);
+  const resetBtn = document.getElementById("btnResetMix");
+  if(resetBtn) resetBtn.addEventListener("click", resetMixValues);
+}
+
+function renderMixResultHTML(plan){
+  const usedEntries = Object.entries(plan.used).filter(([k,v])=>v>0);
+  const usedSummary = usedEntries.map(([k,v])=>`<span class="opp-pill" style="background:${TYPE_COLOR[k].soft};color:${TYPE_COLOR[k].c};">${v} ${k}</span>`).join(" ");
+
+  const bridgeHTML = plan.days.map(pd=>{
+    let bg, lbl;
+    if(pd.leaveType){
+      bg = TYPE_COLOR[pd.leaveType].c; lbl = pd.leaveType;
+    } else if(pd.calendarType === "holiday"){
+      bg = "var(--c-holiday)"; lbl = "Hol";
+    } else {
+      bg = "var(--c-weekend)"; lbl = "Wknd";
+    }
+    const fellOnFree = pd.leaveType && pd.calendarType && pd.calendarType !== "working";
+    const noteText = fellOnFree
+      ? (pd.calendarType === "holiday" ? ` — falls on ${pd.name || "a holiday"}, counted as leave` : " — falls on a weekend, counted as leave")
+      : (pd.name ? " — "+pd.name : "");
+    return `<div class="plank"><div class="peg" style="background:${bg};" title="${fmtLong(pd.date)}${noteText}">${pd.date.getDate()}</div><div class="plabel">${lbl}</div></div>`;
+  }).join("") + `<div class="plank t-return"><div class="peg" title="${fmtLong(plan.returnDate)}">${plan.returnDate.getDate()}</div><div class="plabel">Back</div></div>`;
+
+  return `
+    <div class="mix-used-row">
+      ${usedSummary}
+      <button type="button" class="reset-link" id="btnResetMix">Reset days</button>
+    </div>
+
+    <div class="stat-grid">
+      <div class="stat-box accent-teal"><div class="sb-label">Start date</div><div class="sb-value" style="font-size:.95rem;">${fmtLong(plan.startDate)}</div></div>
+      <div class="stat-box accent-green"><div class="sb-label">Total used</div><div class="sb-value">${plan.totalUsed} d</div></div>
+      <div class="stat-box accent-blue"><div class="sb-label">Total days off</div><div class="sb-value">${plan.totalDaysOff} d</div></div>
+      <div class="stat-box accent-orange"><div class="sb-label">Weekends included</div><div class="sb-value">${plan.weekendCount}</div></div>
+      <div class="stat-box accent-red"><div class="sb-label">Holidays included</div><div class="sb-value">${plan.holidayCount}</div></div>
+      <div class="stat-box accent-teal"><div class="sb-label">Extra free days</div><div class="sb-value">${plan.extraFreeDays} d</div></div>
+    </div>
+
+    <div class="stat-box" style="grid-column:1/-1;">
+      <div class="sb-label">Return to work</div>
+      <div class="sb-value" style="font-size:.95rem;">${fmtLong(plan.returnDate)}</div>
+    </div>
+
+    <div class="bridge-wrap">
+      <div class="bridge-label">Timeline</div>
+      <div class="bridge">${bridgeHTML}</div>
+    </div>
+
+    <button class="btn btn-primary btn-block" id="btnApplyPlan">Apply — deduct ${usedEntries.map(([k,v])=>`${v} ${k}`).join(" + ")}</button>
+  `;
+}
+
+function applyPlan(){
+  const plan = state.lastPlan;
+  if(!plan) return;
+  for(const key of Object.keys(plan.used)){
+    if(plan.used[key] > state.balances[key].value){
+      toast("Not enough "+key+" balance.");
+      return;
+    }
+  }
+  for(const key of Object.keys(plan.used)){
+    state.balances[key].value -= plan.used[key];
+  }
+  // Any chosen RH date that was actually spent in this plan is now used up —
+  // move it out of the pick list (so it can't be folded in again) and into
+  // a permanent used-list (so the calendar keeps showing it was spent,
+  // instead of it reverting to looking like a still-available option).
+  const spentRHDates = plan.days.filter(d=>d.leaveType==="RH").map(d=>toKey(d.date));
+  if(spentRHDates.length){
+    state.chosenRH = state.chosenRH.filter(k=>!spentRHDates.includes(k));
+    spentRHDates.forEach(k=>{ if(!state.usedRH.includes(k)) state.usedRH.push(k); });
+  }
+  state.mixAlloc = { CL:0, RH:0, OH:0, EL:0, HPL:0 };
+  renderDashboard();
+  toast(`Applied — enjoy your ${plan.totalDaysOff} days off!`);
+  recalcMixPlan();
+  renderResultPanel();
+  updateCalendarHighlights();
+}
+
+/* ----------------------------------------------------------------
+   8. RENDER — YEARLY OVERVIEW
+---------------------------------------------------------------- */
+function renderYearly(){
+  document.getElementById("yearlySub").textContent = `${Object.keys(state.holidays).filter(k=>k.startsWith(String(state.yearlyYear))).length} public holidays logged for ${state.yearlyYear}`;
+  const grid = document.getElementById("yearGrid");
+  grid.innerHTML = "";
+  for(let m=0;m<12;m++){
+    const daysInMonth = new Date(state.yearlyYear, m+1, 0).getDate();
+    const startOffset = new Date(state.yearlyYear, m, 1).getDay();
+    let cells = "";
+    for(let i=0;i<startOffset;i++) cells += `<div class="mini-cell"></div>`;
+    for(let d=1; d<=daysInMonth; d++){
+      const dt = new Date(state.yearlyYear, m, d);
+      const t = classify(dt);
+      const key = toKey(dt);
+      const isHolidayDay = t === "holiday";
+      const isRHUsed = !isHolidayDay && state.usedRH.includes(key);
+      const isRHPick = !isHolidayDay && !isRHUsed && state.chosenRH.includes(key);
+      const rhItem = RESTRICTED_HOLIDAYS_IN_2026.find(([k])=>k===key);
+      const isRHOption = !isHolidayDay && !isRHUsed && !isRHPick && !!rhItem;
+      let cls = "mini-cell";
+      if(isHolidayDay) cls += " mc-holiday";
+      else if(isRHUsed) cls += " mc-rh-used";
+      else if(isRHPick) cls += " mc-rh";
+      else if(t==="weekend") cls += " mc-weekend";
+      if(isRHOption) cls += " mc-rh-option";
+      if(sameDay(dt,today)) cls += " mc-today";
+      const titleText = holidayName(dt) || (isRHUsed && rhItem ? "RH used — "+rhItem[1] : isRHPick && rhItem ? "Your RH pick — "+rhItem[1] : isRHOption ? "RH option: "+rhItem[1] : "");
+      cells += `<div class="${cls}" title="${titleText}">${d}</div>`;
+    }
+    const mm = document.createElement("div");
+    mm.className = "mini-month glass glass-tight";
+    mm.innerHTML = `<h4>${MONTH_NAMES[m]}<span>${state.yearlyYear}</span></h4><div class="mini-grid">${cells}</div>`;
+    grid.appendChild(mm);
+  }
+}
+
+/* ----------------------------------------------------------------
+   9. RENDER — OPPORTUNITIES
+---------------------------------------------------------------- */
+function renderOpportunities(){
+  const grid = document.getElementById("oppGrid");
+  const opps = findOpportunities(state.yearlyYear, 6);
+  if(opps.length === 0){
+    grid.innerHTML = `<div class="glass glass-tight" style="padding:24px;text-align:center;color:var(--text-lo);grid-column:1/-1;">No strong opportunities found — try adding more public holidays in Settings.</div>`;
+    return;
+  }
+  grid.innerHTML = opps.map((o,idx)=>`
+    <div class="opp-card glass glass-tight" style="animation-delay:${idx*0.05}s;">
+      <div class="opp-rank">OPPORTUNITY #${idx+1}</div>
+      <div class="opp-headline">Take <b>${o.cl} day${o.cl===1?"":"s"}</b> off, get <b>${o.totalDaysOff} day${o.totalDaysOff===1?"":"s"}</b> away</div>
+      <div class="opp-dates">${fmtLong(o.startDate)} → ${fmtLong(o.returnDate)}</div>
+      <div class="opp-meta">
+        <span class="opp-pill p-green">${o.cl} CL</span>
+        <span class="opp-pill p-eff">${o.efficiency.toFixed(1)}× return</span>
+        <span class="opp-pill p-green" style="background:var(--c-weekend-soft);color:var(--c-weekend);">${o.weekendCount} weekend</span>
+        <span class="opp-pill p-green" style="background:var(--c-holiday-soft);color:var(--c-holiday);">${o.holidayCount} holiday</span>
+      </div>
+      <button class="btn btn-ghost btn-sm btn-block" data-jump="${toKey(o.startDate)}">Plan from this date</button>
+    </div>
+  `).join("");
+
+  grid.querySelectorAll("[data-jump]").forEach(btn=>{
+    btn.addEventListener("click", ()=>{
+      const d = fromKey(btn.dataset.jump);
+      state.calMonth = d.getMonth(); state.calYear = d.getFullYear();
+      switchView("calendar");
+      renderCalendarGrid();
+      selectDate(d);
+    });
+  });
+}
+
+/* ----------------------------------------------------------------
+   10. RENDER — SETTINGS
+---------------------------------------------------------------- */
+function renderBalances(){
+  const wrap = document.getElementById("balanceList");
+  wrap.innerHTML = Object.keys(state.balances).map(key=>{
+    const b = state.balances[key];
+    const col = TYPE_COLOR[key];
+    const ruleText = b.holidayIsFree ? "Skips weekends & holidays" : "Sundays & holidays count — free only at start";
+    return `<div class="balance-row">
+      <div class="br-badge" style="background:${col.soft};color:${col.c};">${key}</div>
+      <div class="br-name">${b.label}<div style="font-size:.66rem;font-weight:500;color:var(--text-lo);margin-top:1px;">${ruleText}</div></div>
+      <input type="number" min="0" max="365" value="${b.value}" data-bal-key="${key}">
+    </div>`;
+  }).join("");
+  wrap.querySelectorAll("[data-bal-key]").forEach(inp=>{
+    inp.addEventListener("input", ()=>{
+      const key = inp.dataset.balKey;
+      state.balances[key].value = clamp(parseInt(inp.value||"0",10),0,365);
+      state.balances[key].max = state.balances[key].value;
+      state.mixAlloc[key] = Math.min(state.mixAlloc[key], state.balances[key].value);
+      if(key==="RH" && state.chosenRH.length > state.balances.RH.value){
+        state.chosenRH = state.chosenRH.slice(0, state.balances.RH.value);
+      }
+      renderDashboard();
+      if(state.selectedDate){
+        recalcMixPlan();
+        renderResultPanel(); updateCalendarHighlights();
+      }
+      if(document.getElementById("rhPickerList")) renderRHPicker();
+      renderCLPresets();
+    });
+  });
+  renderCLPresets();
+}
+
+// Highlights whichever CL category preset (if any) matches the current CL
+// balance, and lets a tap set CL straight to that category's entitlement.
+function renderCLPresets(){
+  document.querySelectorAll(".cl-preset-btn[data-cl]").forEach(btn=>{
+    btn.classList.toggle("active", parseInt(btn.dataset.cl,10) === state.balances.CL.value);
+    btn.onclick = ()=>{
+      state.balances.CL.value = parseInt(btn.dataset.cl,10);
+      state.balances.CL.max = state.balances.CL.value;
+      state.mixAlloc.CL = Math.min(state.mixAlloc.CL, state.balances.CL.value);
+      renderBalances();
+      renderDashboard();
+      if(state.selectedDate){ recalcMixPlan(); renderResultPanel(); updateCalendarHighlights(); }
+    };
+  });
+}
+
+// Renders the official Annexure-II Restricted Holiday picker — the person
+// selects up to their RH balance from the real 2026 list; chosen dates get
+// a marker on the calendar for reference (RH usage itself is still tracked
+// as a day-count in the planner, same as CL/OH).
+function renderRHPicker(){
+  const summary = document.getElementById("rhPickerSummary");
+  const list = document.getElementById("rhPickerList");
+  if(!summary || !list) return;
+
+  const maxRH = state.balances.RH.value;
+  const usedChips = state.usedRH.map(k=>{
+    const item = RESTRICTED_HOLIDAYS_IN_2026.find(([dk])=>dk===k);
+    const label = item ? item[1] : k;
+    return `<span class="rh-chosen-chip rh-chosen-chip-used">✓ ${label} · ${k.slice(5)}</span>`;
+  }).join("");
+  const pickedChips = state.chosenRH.map(k=>{
+    const item = RESTRICTED_HOLIDAYS_IN_2026.find(([dk])=>dk===k);
+    const label = item ? item[1] : k;
+    return `<span class="rh-chosen-chip">${label} · ${k.slice(5)}
+      <button type="button" data-unpick="${k}" aria-label="Remove">
+        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M18 6L6 18M6 6l12 12"/></svg>
+      </button></span>`;
+  }).join("");
+  summary.innerHTML = (usedChips + pickedChips) || `<span style="font-size:.78rem;color:var(--text-lo);">No RH days picked yet — choose up to ${maxRH} below.</span>`;
+
+  list.innerHTML = RESTRICTED_HOLIDAYS_IN_2026.map(([k,name])=>{
+    const used = state.usedRH.includes(k);
+    const chosen = !used && state.chosenRH.includes(k);
+    const atLimit = !used && !chosen && state.chosenRH.length >= maxRH;
+    const disabled = used || atLimit;
+    return `<label class="rh-opt ${chosen?"chosen":""} ${used?"used":""} ${disabled?"disabled":""}">
+      <input type="checkbox" data-rh-key="${k}" ${(chosen||used)?"checked":""} ${disabled?"disabled":""}>
+      <span class="rh-opt-date">${k.slice(5)}</span>
+      <span class="rh-opt-name">${name}${used?" (used)":""}</span>
+    </label>`;
+  }).join("");
+
+  list.querySelectorAll("[data-rh-key]").forEach(cb=>{
+    cb.addEventListener("change", ()=>{
+      const k = cb.dataset.rhKey;
+      if(state.usedRH.includes(k)) return; // permanent record, not togglable
+      if(cb.checked){
+        if(state.chosenRH.length < maxRH) state.chosenRH.push(k);
+      } else {
+        state.chosenRH = state.chosenRH.filter(x=>x!==k);
+      }
+      renderRHPicker();
+      updateCalendarHighlights();
+    });
+  });
+  summary.querySelectorAll("[data-unpick]").forEach(btn=>{
+    btn.addEventListener("click", ()=>{
+      state.chosenRH = state.chosenRH.filter(x=>x!==btn.dataset.unpick);
+      renderRHPicker();
+      updateCalendarHighlights();
+    });
+  });
+}
+
+function renderPatternOptions(){
+  const wrap = document.getElementById("patternOptions");
+  const opts = [
+    {key:"sun-only", label:"Sunday only"},
+    {key:"sat-sun", label:"Saturday & Sunday"},
+    {key:"custom", label:"Custom days"}
+  ];
+  wrap.innerHTML = opts.map(o=>`
+    <label class="pattern-opt ${state.weekendPattern===o.key?"active":""}" data-pattern="${o.key}">
+      <input type="radio" name="weekendPattern" ${state.weekendPattern===o.key?"checked":""}>
+      <span>${o.label}</span>
+    </label>`).join("");
+
+  wrap.querySelectorAll(".pattern-opt").forEach(el=>{
+    el.addEventListener("click", ()=>{
+      state.weekendPattern = el.dataset.pattern;
+      document.getElementById("customDayWrap").classList.toggle("hidden", state.weekendPattern!=="custom");
+      renderPatternOptions();
+      refreshAllViews();
+    });
+  });
+
+  const customWrap = document.getElementById("customDayWrap");
+  customWrap.classList.toggle("hidden", state.weekendPattern!=="custom");
+  const row = document.getElementById("customDayRow");
+  row.innerHTML = WEEKDAY_SHORT.map((w,i)=>`<button type="button" class="day-toggle ${state.customWeekendDays.includes(i)?"active":""}" data-dow="${i}">${w}</button>`).join("");
+  row.querySelectorAll("[data-dow]").forEach(btn=>{
+    btn.addEventListener("click", ()=>{
+      const dow = parseInt(btn.dataset.dow,10);
+      const idx = state.customWeekendDays.indexOf(dow);
+      if(idx>-1) state.customWeekendDays.splice(idx,1); else state.customWeekendDays.push(dow);
+      renderPatternOptions();
+      refreshAllViews();
+    });
+  });
+}
+
+function renderHolidayList(){
+  const wrap = document.getElementById("holidayList");
+  const entries = Object.entries(state.holidays).sort((a,b)=> a[0]<b[0]?-1:1);
+  if(entries.length===0){
+    wrap.innerHTML = `<div style="color:var(--text-lo);font-size:.82rem;padding:8px 2px;">No holidays yet — add one above or load a preset.</div>`;
+    return;
+  }
+  wrap.innerHTML = entries.map(([k,v])=>`
+    <div class="holiday-row">
+      <span class="hr-date">${k.slice(5)}</span>
+      <span class="hr-name">${v.name}</span>
+      <button class="hr-del" data-del="${k}" aria-label="Remove holiday">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+      </button>
+    </div>`).join("");
+  wrap.querySelectorAll("[data-del]").forEach(btn=>{
+    btn.addEventListener("click", ()=>{
+      delete state.holidays[btn.dataset.del];
+      renderHolidayList();
+      refreshAllViews();
+      toast("Holiday removed");
+    });
+  });
+}
+
+/* ----------------------------------------------------------------
+   11. VIEW SWITCHING
+---------------------------------------------------------------- */
+function switchView(view){
+  state.view = view;
+  ["calendar","yearly","opportunities","settings"].forEach(v=>{
+    document.getElementById("view-"+v).classList.toggle("hidden", v!==view);
+  });
+  document.querySelectorAll(".tab-btn").forEach(b=> b.classList.toggle("active", b.dataset.view===view));
+  document.querySelectorAll(".mnav-btn").forEach(b=> b.classList.toggle("active", b.dataset.view===view));
+  if(view==="yearly") renderYearly();
+  if(view==="opportunities") renderOpportunities();
+  if(view==="settings"){ renderBalances(); renderPatternOptions(); renderHolidayList(); renderRHPicker(); }
+}
+
+function refreshAllViews(){
+  updateCalendarHighlights();
+  if(state.selectedDate){ recalcMixPlan(); renderResultPanel(); }
+  if(state.view==="yearly") renderYearly();
+  if(state.view==="opportunities") renderOpportunities();
+}
+
+/* ----------------------------------------------------------------
+   12. MOBILE NAV (built dynamically to mirror tabs)
+---------------------------------------------------------------- */
+function buildMobileNav(){
+  const nav = document.createElement("nav");
+  nav.className = "mobile-nav";
+  nav.innerHTML = `
+    <button class="mnav-btn active" data-view="calendar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>Planner</button>
+    <button class="mnav-btn" data-view="yearly"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18"/></svg>Yearly</button>
+    <button class="mnav-btn" data-view="opportunities"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l3 6 6 .9-4.5 4.2 1 6-5.5-3-5.5 3 1-6L3 8.9 9 8z"/></svg>Ideas</button>
+    <button class="mnav-btn" data-view="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.9l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.9-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1-1.6 1.7 1.7 0 00-1.9.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.9 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1 1.7 1.7 0 00-.3-1.9l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.9.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.9-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.9V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg>Settings</button>
+  `;
+  document.body.appendChild(nav);
+  nav.querySelectorAll(".mnav-btn").forEach(btn=> btn.addEventListener("click", ()=> switchView(btn.dataset.view)));
+}
+
+/* ----------------------------------------------------------------
+   13. MODALS
+---------------------------------------------------------------- */
+function openModal(id){ document.getElementById(id).classList.add("show"); document.body.classList.add("scroll-lock"); }
+function closeModal(id){ document.getElementById(id).classList.remove("show"); document.body.classList.remove("scroll-lock"); }
+
+function doSearchHolidays(term){
+  const results = document.getElementById("searchResults");
+  if(!term){ results.innerHTML = ""; return; }
+  const t = term.toLowerCase();
+  const matches = Object.entries(state.holidays).filter(([k,v])=> v.name.toLowerCase().includes(t)).slice(0,10);
+  results.innerHTML = matches.length
+    ? matches.map(([k,v])=>`<div class="search-result-item"><span>${v.name}</span><b>${k}</b></div>`).join("")
+    : `<div style="color:var(--text-lo);font-size:.82rem;">No holidays match "${term}".</div>`;
+}
+
+/* ----------------------------------------------------------------
+   14. THEME
+---------------------------------------------------------------- */
+function applyTheme(){
+  document.body.setAttribute("data-theme", state.theme);
+  const icon = document.getElementById("themeIcon");
+  icon.innerHTML = state.theme === "dark"
+    ? '<path d="M12 3a9 9 0 109 9 7 7 0 01-9-9z"/>'
+    : '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>';
+}
+
+/* ----------------------------------------------------------------
+   15. EVENT WIRING
+---------------------------------------------------------------- */
+function wireEvents(){
+  document.getElementById("prevMonth").addEventListener("click", ()=>{
+    state.calMonth--; if(state.calMonth<0){ state.calMonth=11; state.calYear--; }
+    renderCalendarGrid();
+  });
+  document.getElementById("nextMonth").addEventListener("click", ()=>{
+    state.calMonth++; if(state.calMonth>11){ state.calMonth=0; state.calYear++; }
+    renderCalendarGrid();
+  });
+  document.getElementById("btnToday").addEventListener("click", ()=>{
+    state.calMonth = today.getMonth(); state.calYear = today.getFullYear();
+    renderCalendarGrid();
+  });
+
+  document.querySelectorAll(".tab-btn").forEach(b=> b.addEventListener("click", ()=> switchView(b.dataset.view)));
+
+  document.getElementById("btnTheme").addEventListener("click", ()=>{
+    state.theme = state.theme === "dark" ? "light" : "dark";
+    applyTheme();
+  });
+
+  document.getElementById("btnSearch").addEventListener("click", ()=> openModal("searchModal"));
+  document.querySelectorAll("[data-close-modal]").forEach(b=> b.addEventListener("click", ()=> closeModal(b.dataset.closeModal)));
+  document.getElementById("searchModal").addEventListener("click", (e)=>{ if(e.target.id==="searchModal") closeModal("searchModal"); });
+
+  document.getElementById("btnGoToDate").addEventListener("click", ()=>{
+    const val = document.getElementById("searchDateInput").value;
+    if(!val) return;
+    const d = fromKey(val);
+    state.calMonth = d.getMonth(); state.calYear = d.getFullYear();
+    switchView("calendar");
+    renderCalendarGrid();
+    selectDate(d);
+    closeModal("searchModal");
+  });
+  document.getElementById("searchHolidayInput").addEventListener("input", (e)=> doSearchHolidays(e.target.value));
+
+  // Yearly nav
+  document.getElementById("yearPrev").addEventListener("click", ()=>{ state.yearlyYear--; renderYearly(); });
+  document.getElementById("yearNext").addEventListener("click", ()=>{ state.yearlyYear++; renderYearly(); });
+
+  document.getElementById("btnRecalcOpp").addEventListener("click", renderOpportunities);
+
+  // Settings — presets
+  document.getElementById("btnLoadPreset").addEventListener("click", ()=>{
+    const country = document.getElementById("countrySelect").value;
+    if(country==="none"){ toast("Choose a preset country first."); return; }
+    const set = (PRESETS[country]||{})[state.yearlyYear];
+    if(!set){ toast(`No preset data bundled for ${state.yearlyYear} yet — add holidays manually.`); return; }
+    set.forEach(([k,name])=>{ state.holidays[k] = { name, source:country }; });
+    renderHolidayList(); refreshAllViews();
+    toast(`Loaded ${set.length} holidays for ${state.yearlyYear}`);
+  });
+
+  // Settings — add custom holiday
+  document.getElementById("btnAddHoliday").addEventListener("click", ()=>{
+    const dateVal = document.getElementById("newHolidayDate").value;
+    const nameVal = document.getElementById("newHolidayName").value.trim();
+    if(!dateVal || !nameVal){ toast("Enter both a date and a name."); return; }
+    state.holidays[dateVal] = { name:nameVal, source:"custom" };
+    document.getElementById("newHolidayDate").value = "";
+    document.getElementById("newHolidayName").value = "";
+    renderHolidayList(); refreshAllViews();
+    toast("Holiday added");
+  });
+
+  // keyboard: Esc closes modal
+  document.addEventListener("keydown", (e)=>{ if(e.key==="Escape") closeModal("searchModal"); });
+}
+
+/* ----------------------------------------------------------------
+   16. PWA — manifest + service worker (best-effort; some hosting
+   contexts such as sandboxed previews will not allow SW registration,
+   so failures here are caught silently).
+---------------------------------------------------------------- */
+function setupPWA(){
+  try{
+    const manifest = {
+      name:"Bridge — Leave Planner",
+      short_name:"Bridge",
+      start_url:".",
+      display:"standalone",
+      background_color:"#0B1120",
+      theme_color:"#0B1120",
+      icons:[]
+    };
+    const blob = new Blob([JSON.stringify(manifest)], {type:"application/json"});
+    const link = document.createElement("link");
+    link.rel = "manifest";
+    link.href = URL.createObjectURL(blob);
+    document.head.appendChild(link);
+  }catch(e){ /* manifest not critical */ }
+
+  if("serviceWorker" in navigator){
+    const swCode = `
+      const CACHE = "bridge-cache-v1";
+      self.addEventListener("install", e => self.skipWaiting());
+      self.addEventListener("activate", e => self.clients.claim());
+      self.addEventListener("fetch", e => {
+        e.respondWith(
+          caches.match(e.request).then(cached => cached || fetch(e.request).then(res => {
+            const resClone = res.clone();
+            caches.open(CACHE).then(c => c.put(e.request, resClone)).catch(()=>{});
+            return res;
+          }).catch(()=> cached))
+        );
+      });
+    `;
+    try{
+      const swBlob = new Blob([swCode], {type:"application/javascript"});
+      const swUrl = URL.createObjectURL(swBlob);
+      navigator.serviceWorker.register(swUrl).catch(()=>{ /* offline support unavailable in this context */ });
+    }catch(e){ /* no-op */ }
+  }
+}
+
+/* ----------------------------------------------------------------
+   17. INIT
+---------------------------------------------------------------- */
+function init(){
+  applyTheme();
+  renderWeekdayRow();
+  renderDashboard();
+  renderCalendarGrid();
+  buildMobileNav();
+  wireEvents();
+  setupPWA();
+  // pre-select today for an instant first result
+  selectDate(today);
+}
+
+document.addEventListener("DOMContentLoaded", init);
+})();
+</script>
+</body>
+</html>
